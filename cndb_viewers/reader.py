@@ -27,14 +27,19 @@ def _launch():
         return subprocess.Popen([str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
 
     if os.access(_WORKER, os.X_OK):
-        return run(_WORKER)
-    # Zip installers may discard the executable bit. Leave the installed
-    # package unchanged and remove the private temporary copy after exec.
-    with tempfile.TemporaryDirectory(prefix="cndb-") as folder:
-        path = Path(folder) / _WORKER.name
+        return run(_WORKER), None
+    # PyMOL's ZIP installer drops executable bits. The OS may still be
+    # validating the executable after Popen returns, especially on macOS.
+    # Keep its path alive until the child has exited.
+    folder = tempfile.TemporaryDirectory(prefix="cndb-")
+    try:
+        path = Path(folder.name) / _WORKER.name
         shutil.copyfile(_WORKER, path)
         path.chmod(0o700)
-        return run(path)
+        return run(path), folder
+    except BaseException:
+        folder.cleanup()
+        raise
 
 
 def _read(pipe, count):
@@ -52,7 +57,7 @@ class Reader:
     """Keeps the native byte-range and smoothing caches alive between seeks."""
 
     def __init__(self):
-        self._process = _launch()
+        self._process, self._folder = _launch()
         self._lock = threading.Lock()
 
     def _call(self, *args):
@@ -124,6 +129,9 @@ class Reader:
             worker.stdout.close()
         finally:
             self._lock.release()
+            if self._folder is not None:
+                self._folder.cleanup()
+                self._folder = None
 
     def __enter__(self):
         return self

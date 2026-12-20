@@ -1,4 +1,4 @@
-# Version: 0.1.0
+# Version: 0.1.1
 # Author: Vinicius Contessoto / CTBP
 # License: MIT
 # URL: https://github.com/contessoto/cndb-viewers

@@ -3,7 +3,7 @@ from zipfile import ZipFile
 import numpy as np
 import pytest
 
-from cndb_viewers import catalog, geometry as g, export
+from cndb_viewers import __version__, catalog, geometry as g, export
 from cndb_viewers.playback import next_frame
 
 
@@ -71,7 +71,7 @@ def test_dat_only(tmp_path):
 def test_paired_packages():
     root = Path(__file__).resolve().parents[1]
     dist = root / "dist"
-    with ZipFile(next(dist.glob("*.whl"))) as cx, ZipFile(dist / "cndb_viewer.zip") as pm:
+    with ZipFile(next(dist.glob(f"chimerax_cndb-{__version__}-*.whl"))) as cx, ZipFile(dist / "cndb_viewer.zip") as pm:
         for path in ("reader.py", "geometry.py", "panel.py", "bin/cndb-worker", "data/reader.lock"):
             a = cx.read("chimerax/cndb/cndb_viewers/" + path)
             b = pm.read("cndb_viewer/cndb_viewers/" + path)

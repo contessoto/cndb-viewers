@@ -6,6 +6,8 @@ import re
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
 
 import numpy as np
 
@@ -24,6 +26,23 @@ class ReaderTests(unittest.TestCase):
         self.folder = Path(temp.name)
         self.reader = Reader()
         self.addCleanup(self.reader.close)
+
+    def test_plugin_manager_extraction_keeps_worker_until_exit(self):
+        archive = Path(__file__).resolve().parents[1] / "dist" / "cndb_viewer.zip"
+        with ZipFile(archive) as z:
+            installed = Path(z.extract("cndb_viewer/cndb_viewers/bin/cndb-worker", self.folder))
+        installed.chmod(0o600)
+        path = self.folder / "small.ndb"
+        path.write_text("CHROM 1 A1 chr4 1 1.5 2 3 1 10\n")
+        with patch("cndb_viewers.reader._WORKER", installed):
+            for _ in range(3):
+                with Reader() as reader:
+                    launched = Path(reader._process.args[0])
+                    self.assertTrue(launched.is_file())
+                    self.assertEqual(reader.open(path)["frames"], 1)
+                    self.assertEqual(reader.frame(0)["xyz"][0, 0], 1.5)
+                self.assertFalse(launched.exists())
+        self.assertEqual(installed.stat().st_mode & 0o777, 0o600)
 
     def test_ndb_labels_bond_breaks_and_literal_paths(self):
         path = self.folder / "Célula [exit]; $x {1}\t.ndb"
