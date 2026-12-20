@@ -121,7 +121,7 @@ class Strip(W.QWidget):
 
     def mouseMoveEvent(self, event):
         if self.track is not None and getattr(self, "indices", []):
-            i = self.indices[min(len(self.indices)-1, max(0, int(event.position().x())))]
+            i = self.indices[min(len(self.indices)-1, max(0, int(event.pos().x())))]
             a, b = self.intervals[i]
             self.setToolTip(f"Site {i+1}   {a:,}–{b:,}\nRank {self.track['levels'][i]}   "
                             f"Signal {self.track['signals'][i]:.6g}")
@@ -163,6 +163,8 @@ class Panel(W.QWidget):
         self._style_tab()
         self._tracks_tab()
         self._export_tab()
+        self._first_export = True
+        self.tabs.currentChanged.connect(self._tab_changed)
         self.transport = W.QGroupBox("Trajectory")
         t = W.QVBoxLayout(self.transport)
         t.setSpacing(5)
@@ -302,10 +304,24 @@ class Panel(W.QWidget):
         row(b, (self.track_label, 1), button("Auto", self._auto_scale), button("Clear", self._clear_track))
         b.addStretch()
 
+    def _tab_changed(self, index):
+        if index == 3 and self._first_export and self.reader:
+            self._view_ratio()
+            self._first_export = False
+
+    def _view_ratio(self):
+        width, height = self.adapter.viewport()
+        if min(width, height) > 0:
+            scale = max(self.px.value(), self.py.value()) / max(width, height)
+            self.px.setValue(round(width * scale))
+            self.py.setValue(round(height * scale))
+
     def _export_tab(self):
         b = self._tab("Export")
         self.px, self.py = spin(1000, 64, 8192), spin(1000, 64, 8192)
-        row(b, "Pixels", self.px, "×", self.py, None, button("Save PNG…", self.snapshot))
+        self.ratio_btn = button("View ratio", self._view_ratio)
+        self.ratio_btn.setToolTip("Match the graphics window, keeping the longer pixel dimension.")
+        row(b, self.px, "×", self.py, "px", self.ratio_btn, None, button("Save PNG…", self.snapshot))
         session = button("Save " + self.adapter.extension + "…", self.session_file)
         session.setToolTip("Save this view as a native session. Reopen CNDB for trajectory controls.")
         if self.adapter.extension == ".cxs":

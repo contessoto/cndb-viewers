@@ -175,6 +175,9 @@ class PyMolAdapter:
             self.cmd.zoom(self.structure, buffer=2 * float(self._scene.radius),
                           complete=1, animate=0)
 
+    def viewport(self):
+        return self.cmd.get_viewport()
+
     def save_png(self, path, width, height):
         path = Path(path)
         output = str(path)

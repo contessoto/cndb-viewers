@@ -52,7 +52,9 @@ Using the viewer
    Check assembly and chromosome. Related ENCODE assays can differ in donor
    or treatment. RNA bigWig reports maximum absolute coverage, not gene
    expression. Rank is relative to positive sites of this track and chromosome.
-5. Export uses native PNG by default. ChimeraX uses supersampling and PyMOL
+5. Export uses native PNG by default and starts with the graphics window
+   aspect ratio. Click View ratio after resizing to match it again. A
+   different ratio may crop the scene. ChimeraX uses supersampling and PyMOL
    offers ray tracing. CXS and PSE sessions hold the displayed scene.
    Reopen the source to resume streaming. MP4 needs FFmpeg with H.264.
    Optional Tachyon DAT export writes only the active CNDB geometry with

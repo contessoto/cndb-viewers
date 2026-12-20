@@ -175,6 +175,9 @@ class ChimeraAdapter:
         right, up, back = pose.axes()
         return dict(center=center, right=right, up=up, forward=-back, width=float(width))
 
+    def viewport(self):
+        return self.session.main_view.window_size
+
     def save_png(self, path, width, height):
         from chimerax.image_formats.save import save_image
         save_image(self.session, str(path), format_name="PNG",
