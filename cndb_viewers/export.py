@@ -18,7 +18,7 @@ def tachyon(path, scene, camera, position, width, height, aa=12):
     span = float(camera["width"])
     if not np.isfinite(span) or span <= 0 or not np.isfinite(axes).all():
         raise ValueError("Fit the model before exporting its camera.")
-    scale = width / height / span
+    scale = 1 / camera["height"] if "height" in camera else width / height / span
     radius = scale * scene.radius
     depth = np.linalg.norm(scene.xyz - center, axis=1).max() * scale + radius + 2
     with path.open("x", encoding="ascii") as out:

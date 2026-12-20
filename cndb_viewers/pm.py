@@ -17,7 +17,9 @@ def _molecule(scene, indices, xyz):
         atom = Atom()
         atom.coord = point
         atom.name, atom.symbol = 'CA', 'C'
-        atom.chain = (scene.chains[i] or 'A') if scene.chains else 'A'
+        chain, _, segment = (scene.chains[i] if scene.chains else 'A').partition(':')
+        atom.chain = chain or 'A'
+        atom.segi = segment
         atom.resi_number = i + 1
         atom.resn = atom.text_type = str(scene.types[i])
         atom.vdw = float(scene.radius)
@@ -210,4 +212,6 @@ class PyMolAdapter:
         w, h = cmd.get_viewport()
         fov = math.radians(cmd.get_setting_float('field_of_view'))
         width = 2 * abs(view[11]) * math.tan(fov / 2) * w / max(1, h)
-        return dict(center=center, right=right, up=up, forward=-back, width=width)
+        # PyMOL fixes the vertical field of view for a requested PNG resolution.
+        return dict(center=center, right=right, up=up, forward=-back, width=width,
+                    height=width * max(1, h) / max(1, w))

@@ -197,7 +197,12 @@ class Panel(W.QWidget):
         b.addWidget(self.status)
         b.addStretch()
         self._enable()
-        self.resize(455, self.sizeHint().height())
+        self.resize(470, self.sizeHint().height())
+
+    def sizeHint(self):
+        size = super().sizeHint()
+        size.setWidth(max(470, self.minimumSizeHint().width()))
+        return size
 
     def _tab(self, title):
         w = W.QWidget()
@@ -390,6 +395,8 @@ class Panel(W.QWidget):
                 self._end_movie(str(e), True)
             else:
                 self.message(str(e), True)
+                if self.description.text().startswith("Inspecting"):
+                    self.description.setText("Unable to inspect this file. Check the source or choose another.")
                 if self.frame is not None:
                     self._sync_frame()
         if not self.busy:
@@ -401,8 +408,14 @@ class Panel(W.QWidget):
                 self.seek_pending = False
                 self._read_controls()
 
+    def hideEvent(self, event):
+        if hasattr(self, "timer"):
+            self.pause()
+        super().hideEvent(event)
+
     def shutdown(self):
         self.closed = True
+        self.playing = False
         for timer in (self.timer, self.poll, self.debounce):
             timer.stop()
         for reader in (self.pending, self.reader):
@@ -484,7 +497,8 @@ class Panel(W.QWidget):
                 self._open_selection()
             else:
                 self.message("Choose a replica and chromosome, then Open.")
-        self._run(lambda: self.pending.inspect(str(path)), inspected, "Reading the file directory…")
+        inspector = self.pending
+        self._run(lambda: inspector.inspect(str(path)), inspected, "Reading the file directory…")
 
     def _groups(self, *_):
         select(self.chromosome, self.groups.get(self.replica.currentText(), {}), self.chromosome.currentText())
@@ -551,6 +565,7 @@ class Panel(W.QWidget):
             self.adapter.draw(self.scene(frame))
             if frame["observed"].any():
                 self.adapter.fit()
+            self._enable()
             self.tabs.setCurrentIndex(1)
             self._stats(stats)
         self._run(load, display, "Opening trajectory…")
@@ -662,8 +677,8 @@ class Panel(W.QWidget):
 
     def _paint(self, w, color):
         w.setStyleSheet(f"border: 1px solid #999; border-bottom: 5px solid {color}; "
-                        "border-radius: 4px; padding: 3px; min-width: 18px;")
-        w.setMinimumWidth(w.fontMetrics().horizontalAdvance(w.text()) + 14)
+                        "border-radius: 4px; padding: 2px;")
+        w.setMinimumWidth(w.fontMetrics().horizontalAdvance(w.text()) + 13)
         w.setToolTip(color)
 
     def swatch(self, key):
@@ -752,7 +767,7 @@ class Panel(W.QWidget):
                 if len(self.track_cache) > 4:
                     self.track_cache.pop(next(iter(self.track_cache)))
             self.track = track
-            self.track_label.setText(title)
+            self.track_label.setText(title.split("  ·  ENCSR")[0])
             self.track_label.setToolTip(title)
             if self.color.findText("Track") < 0:
                 self.color.addItem("Track")
@@ -888,3 +903,6 @@ class Panel(W.QWidget):
             self.redraw()
         self._enable()
         self.message(message + "  ·  " + str(job["folder"]), error)
+        if getattr(self, "queued", None):
+            args, self.queued = self.queued, None
+            self.open_source(*args)

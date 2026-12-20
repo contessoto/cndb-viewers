@@ -66,13 +66,14 @@ class PyMolTest(unittest.TestCase):
     def test_exact_genomic_labels_survive_chain_sorting(self):
         a = self.viewer
         intervals = 200000000 + np.arange(10).reshape(-1, 2)
-        scene = replace(self.scene, chains=('B', 'B', 'A', 'A', 'A'), genomic=intervals,
+        scene = replace(self.scene, chains=('B:CHR', 'B:CHR', 'A:CHR', 'A:CHR', 'A:CHR'), genomic=intervals,
                         links=np.array([True, False, True, True]))
         a.draw(scene)
         rows = {}
         cmd.iterate(a.structure, 'rows[ID]=chain,label,color', space={'rows':rows})
         self.assertEqual(rows[1][:2], ('B', '200000000-200000001'))
         self.assertEqual(rows[3][:2], ('A', '200000004-200000005'))
+        self.assertEqual(cmd.count_atoms(a.structure + ' and segi CHR'), 5)
         for i, (_, _, color) in rows.items():
             np.testing.assert_allclose(cmd.get_color_tuple(color), scene.rgb[i-1], atol=.002)
         a.draw(replace(scene, xyz=scene.xyz + 1))

@@ -81,7 +81,10 @@ tools/build.py. The build fetches the exact locked commit even if the local
 clone has edits. Run tests/test_pymol.py with PyMOL's Python via
 ``python3 -m unittest discover -s tests -p test_pymol.py``. Use
 ``ChimeraX --nogui --script tests/chimerax_smoke.py --exit`` for the
-native ChimeraX model test. Test both GUIs before distribution.
+native ChimeraX model test. For full trajectories, use
+``python3 tests/pymol_frames.py model.cndb`` and
+``ChimeraX --nogui --script "tests/chimerax_frames.py model.cndb" --exit``.
+These compare native objects against the reader. Test both GUIs before distribution.
 
 GitHub Actions builds both packages on main, version tags and pull requests.
 A weekly check compares the reader's main branch with reader.lock. When
