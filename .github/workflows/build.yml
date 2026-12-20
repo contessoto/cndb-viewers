@@ -83,3 +83,50 @@ jobs:
           name: cndb-${{ matrix.os }}-${{ needs.reader.outputs.sha }}
           path: dist/
           retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'contessoto/cndb-viewers'
+    needs: [reader, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+      - name: Verify both builds and assemble versioned assets
+        env:
+          READER_SHA: ${{ needs.reader.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir release
+          for os in macos-15 ubuntu-24.04; do
+            platform=macos-arm64
+            if [ "$os" = ubuntu-24.04 ]; then platform=linux-x86_64; fi
+            dir="packages/cndb-$os-$READER_SHA"
+            (cd "$dir" && sha256sum -c SHA256SUMS)
+            test "$(cat "$dir/reader.lock")" = "$READER_SHA"
+            cp "$dir"/chimerax_cndb-"${GITHUB_REF_NAME#v}"-*.whl release/
+            cp "$dir/cndb_viewer.zip" "release/cndb_viewer-$platform.zip"
+          done
+          (cd release && sha256sum *.whl *.zip > SHA256SUMS)
+      - name: Publish installers
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          READER_SHA: ${{ needs.reader.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cat > notes.txt <<EOF
+          Choose a ChimeraX wheel (.whl) or a PyMOL Plugin Manager archive (.zip) for your platform. The two source-code archives are for developers.
+
+          [Installation and usage](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.rst) · [VMD reader source](https://github.com/contessoto/vmd-cndb-reader/tree/$READER_SHA)
+
+          PyMOL repository URL for **Install from Repository → Add…**
+
+          \`https://raw.githubusercontent.com/contessoto/cndb-viewers/main/pymol_plugin/\`
+
+          macOS requires Apple Silicon. Linux targets Ubuntu 24.04 x86-64 with the distribution's HDF5, Tcl 8.6, curl and zlib libraries. These community builds are unsigned.
+          EOF
+          gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
+             --title "CNDB Trajectory $GITHUB_REF_NAME" --notes-file notes.txt release/*

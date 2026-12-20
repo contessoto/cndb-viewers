@@ -3,7 +3,12 @@ Name: ChimeraX-CNDB
 Version: {version}
 Summary: View local and streamed CNDB chromatin trajectories and NDB structures
 Home-page: https://github.com/contessoto/cndb-viewers
+Author: Vinicius Contessoto
+Author-email: contessoto@rice.edu
+Project-URL: Source, https://github.com/contessoto/cndb-viewers
+Project-URL: Issues, https://github.com/contessoto/cndb-viewers/issues
 License: MIT
+Description-Content-Type: text/plain
 Classifier: Framework :: ChimeraX
 Classifier: Topic :: Scientific/Engineering :: Visualization
 Classifier: ChimeraX :: Bundle :: Visualization :: 1,1 :: chimerax.cndb ::  ::
@@ -22,4 +27,15 @@ Requires-Dist: ChimeraX-Surface~=1.0
 Requires-Dist: ChimeraX-UI~=1.0
 Requires-Dist: ChimeraX-ImageFormats~=1.0
 
-Choose Tools > Visualization > CNDB Trajectory, use File > Open, or run cndb.
+CNDB Trajectory opens OpenMiChroM CNDB files, individual trajectories from
+multi-chromosome CNDB files and local NDB text structures. Browse NDB and
+ENCODE catalogs or stream a direct CNDB URL from an HTTP range server.
+
+Choose Tools > Visualization > CNDB Trajectory or run cndb. Select a replica
+and chromosome when prompted. Inspect the trajectory, align or smooth frames,
+color by compartment or genomic track, and export native images or sessions.
+For measurements select Original coordinates and zero smoothing. The file's
+coordinate units are preserved. Missing loci remain excluded.
+
+The bundle uses the VMD CNDB reader in a separate process. No VMD installation
+is required. See the project page for supported platforms and dependencies.

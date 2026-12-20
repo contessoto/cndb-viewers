@@ -2,15 +2,16 @@ CNDB Trajectory for ChimeraX and PyMOL
 =====================================
 
 Explore OpenMiChroM CNDB, multi-group CNDB and text NDB in either viewer.
-Both packages contain a private worker built from the same
+Both packages contain a standalone worker built from the same
 `VMD CNDB reader <https://github.com/contessoto/vmd-cndb-reader>`_
 commit in ``reader.lock``. VMD is not required at runtime.
 
 Installation
 ------------
 
-Choose the artifact for your operating system and CPU in the most recent
-successful main build. Extract it once. Keep the PyMOL ZIP intact.
+Download a wheel or plugin ZIP from the
+`latest release <https://github.com/contessoto/cndb-viewers/releases/latest>`_.
+Choose your operating system and CPU. Keep the PyMOL ZIP intact.
 The macOS build targets Apple Silicon. The Ubuntu 24.04 x86-64 build
 requires the system HDF5, curl, Tcl 8.6 and zlib runtime libraries.
 These packages are development builds. They are not signed, notarized or
@@ -20,9 +21,17 @@ bundled by either host. Use a trusted checkout or verify SHA256SUMS.
   with the actual wheel filename. Restart, then use Tools → Visualization →
   CNDB Trajectory or File → Open. Example command
   ``cndb /data/ENCFF161DID.cndb trajectory replica1_chr21``.
-* **PyMOL** — open Plugin → Plugin Manager → Install New Plugin, choose
-  ``cndb_viewer.zip``, and enable loading at startup. Restart, then choose
-  Plugin → CNDB Trajectory. Example command
+* **PyMOL** — open Plugin → Plugin Manager → Install New Plugin →
+  Install from Repository → Add… and paste this URL including the final slash::
+
+    https://raw.githubusercontent.com/contessoto/cndb-viewers/main/pymol_plugin/
+
+  Select the new repository, select only the ZIP matching your platform and
+  click Install. This is a custom repository. Add it again if the manager
+  forgets the URL. For local installation choose Install from local file
+  and select the downloaded plugin ZIP, not the source archive.
+  Enable loading at startup. Restart, then choose Plugin → CNDB Trajectory.
+  Example command
   ``cndb /data/ENCFF161DID.cndb, replica1_chr21``.
   With headless PyMOL, initialize the installed plugin before calling the command.
 * Both plugins use the host Qt bindings and NumPy. The command with no
@@ -96,7 +105,10 @@ Review the linked diff and update reader.lock to promote a tested revision.
 The shared C reader, alignment, track mapping and catalogs follow that
 revision. New VMD Tcl controls and host rendering changes require a port
 in the shared Qt panel or individual adapters. Increment the plugin version
-for a new distribution. Publishing to the ChimeraX Toolshed is a separate
+in both the package and PyMOL metadata before tagging a new distribution.
+A pushed vX.Y.Z tag matching the package version publishes the tested wheels,
+plugin ZIPs and SHA256SUMS to GitHub Releases. The PyMOL index points to the
+latest release. Publishing to the ChimeraX Toolshed is a separate
 author action. PyMOL users install or replace their ZIP through Plugin Manager.
 
 The MIT license covers the reader and viewer code. See
