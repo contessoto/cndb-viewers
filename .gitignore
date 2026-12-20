@@ -1,0 +1,9 @@
+*.py[cod]
+__pycache__/
+.DS_Store
+/build/
+/dist/
+/cndb_viewers/bin/
+/cndb_viewers/data/
+.venv/
+.pytest_cache/

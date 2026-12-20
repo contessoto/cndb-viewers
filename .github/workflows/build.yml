@@ -1,0 +1,85 @@
+name: CNDB packages
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: Test latest VMD reader main instead of pinned release
+        type: boolean
+        default: false
+  schedule:
+    - cron: '37 10 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  reader:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          PREVIEW: ${{ github.event_name == 'schedule' || inputs.preview }}
+        run: |
+          set -eu
+          pinned=$(cat reader.lock)
+          sha="$pinned"
+          if [ "$PREVIEW" = true ]; then
+            sha=$(git ls-remote --exit-code https://github.com/contessoto/vmd-cndb-reader.git refs/heads/main | cut -f1)
+            if [ "$sha" = "$pinned" ] && [ "$GITHUB_EVENT_NAME" = schedule ]; then
+              echo "Reader unchanged at $pinned" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "[Review VMD changes](https://github.com/contessoto/vmd-cndb-reader/compare/$pinned...$sha) before updating reader.lock. Review new Tcl panel features separately." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Building both plugins with VMD reader $sha" >> "$GITHUB_STEP_SUMMARY"
+  package:
+    needs: reader
+    if: needs.reader.outputs.sha != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libhdf5-dev libcurl4-openssl-dev tcl8.6-dev zlib1g-dev pkg-config
+      - if: runner.os == 'macOS'
+        run: |
+          brew install hdf5 libaec pkgconf
+          export TCL_PREFIX="$RUNNER_TEMP/tcl86"
+          echo "TCL_PREFIX=$TCL_PREFIX" >> "$GITHUB_ENV"
+          tools/build_tcl.sh
+      - name: Build and validate both packages
+        env:
+          READER_SHA: ${{ needs.reader.outputs.sha }}
+        run: |
+          printf '%s\n' "$READER_SHA" > reader.lock
+          python -m pip install numpy h5py pytest
+          python tools/build.py
+          python -m pytest -q
+          cp reader.lock dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cndb-${{ matrix.os }}-${{ needs.reader.outputs.sha }}
+          path: dist/
+          retention-days: 14

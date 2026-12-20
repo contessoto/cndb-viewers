@@ -1,0 +1,80 @@
+from pathlib import Path
+from zipfile import ZipFile
+import numpy as np
+import pytest
+
+from cndb_viewers import catalog, geometry as g, export
+from cndb_viewers.playback import next_frame
+
+
+def example(show="All"):
+    frame = dict(xyz=np.arange(21).reshape(-1, 3).astype("f"),
+                 observed=np.array([1, 1, 1, 0, 1, 1, 1], bool),
+                 links=np.array([1, 1, 0, 0, 0, 1], bool))
+    info = dict(types="A1 B2 A2 NA B4 A1 A2".split())
+    return g.make_scene("chr1", info, frame, g.spacing(frame), show=show)
+
+
+def test_gap_and_chain_break():
+    s = example()
+    paths = g.segments(s)
+    assert len(paths) == 3
+    assert len(paths[1][0]) == 1
+    assert paths[0][0][:, 0].max() <= 6
+    np.testing.assert_array_equal(paths[2][0], s.xyz[5:])
+    assert len(g.segments(example("A"))) == 3
+    assert g.segments(example("B1")) == []
+
+
+def test_track_limits():
+    data = dict(levels=np.array([0, 1, 9], dtype=np.uint8), signals=np.array([0., 1., 42.]))
+    colors = g.track_colors(data, "Rank", 1, 9, "#ffffff", "#00843d")
+    np.testing.assert_allclose(colors[1], g.rgb("#ffffff"))
+    np.testing.assert_allclose(colors[2], g.rgb("#00843d"))
+    with pytest.raises(ValueError):
+        g.track_colors(data, "Signal", 0, 0, "#ffffff", "#00843d")
+
+
+def test_catalog():
+    c = catalog.Catalog()
+    assert len(c.models) >= 56 and len(c.ndb) >= 80
+    assert any(catalog.matches("A673_GRCh38", k) for k in c.models)
+    path = next(url for url in c.models.values() if "ENCFF026DPP" in url)
+    chrom, context, tracks = c.metadata(path, "replica1_chr22")
+    assert chrom == "chr22" and "K562" in context
+    assert set(t.assay for t in tracks) == set(catalog.ASSAYS.values())
+    assert not c.metadata("https://example.invalid/ENCFF026DPP.cndb", "replica1_chr22")[2]
+    with pytest.raises(ValueError):
+        catalog.ndb_files(["../model.cndb", "https://other.org/study/file.cndb"])
+
+
+@pytest.mark.parametrize("pos,mode,rev,expected", [
+    (1, "Once", False, (2, False)), (3, "Once", False, (None, False)),
+    (3, "Loop", False, (1, False)), (1, "Ping-pong", True, (2, False)),
+    (3, "Ping-pong", False, (2, True)), (0, "Once", True, (3, True))])
+def test_transport(pos, mode, rev, expected):
+    assert next_frame(pos, 1, 3, rev, mode) == expected
+
+
+def test_dat_only(tmp_path):
+    scene = example()
+    camera = dict(center=[0, 0, 0], right=[1, 0, 0], up=[0, 1, 0], forward=[0, 0, -1], width=40)
+    out = tmp_path / "frame-000000.dat"
+    export.tachyon(out, scene, camera, 42, 600, 400)
+    text = out.read_text()
+    assert text.startswith("# CNDB trajectory position 42 ")
+    assert text.count("Sphere Center") - text.count("FCylinder Base") == 3
+    assert text.endswith("End_Scene\n")
+    assert list(tmp_path.iterdir()) == [out]
+
+
+def test_paired_packages():
+    root = Path(__file__).resolve().parents[1]
+    dist = root / "dist"
+    with ZipFile(next(dist.glob("*.whl"))) as cx, ZipFile(dist / "cndb_viewer.zip") as pm:
+        for path in ("reader.py", "geometry.py", "panel.py", "bin/cndb-worker", "data/reader.lock"):
+            a = cx.read("chimerax/cndb/cndb_viewers/" + path)
+            b = pm.read("cndb_viewer/cndb_viewers/" + path)
+            assert a == b
+            if path.endswith("reader.lock"):
+                assert a == (root / "reader.lock").read_bytes()

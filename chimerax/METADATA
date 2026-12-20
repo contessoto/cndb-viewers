@@ -1,0 +1,25 @@
+Metadata-Version: 2.1
+Name: ChimeraX-CNDB
+Version: {version}
+Summary: View local and streamed CNDB chromatin trajectories and NDB structures
+Home-page: https://github.com/contessoto/cndb-viewers
+License: MIT
+Classifier: Framework :: ChimeraX
+Classifier: Topic :: Scientific/Engineering :: Visualization
+Classifier: ChimeraX :: Bundle :: Visualization :: 1,1 :: chimerax.cndb ::  ::
+Classifier: ChimeraX :: Tool :: CNDB Trajectory :: Visualization :: Explore chromatin trajectories and genomic tracks
+Classifier: ChimeraX :: Command :: cndb :: Visualization :: Open CNDB trajectories and NDB structures
+Classifier: ChimeraX :: Provider :: Chromatin CNDB :: data formats :: category:"Molecular trajectory" :: nicknames:cndb :: suffixes:.cndb :: synopsis:"Chromatin CNDB trajectory"
+Classifier: ChimeraX :: Provider :: Chromatin NDB :: data formats :: category:"Molecular structure" :: nicknames:ndb :: suffixes:.ndb :: synopsis:"Chromatin NDB structure"
+Classifier: ChimeraX :: Provider :: cndb :: open command :: want_path:true
+Classifier: ChimeraX :: Provider :: ndb :: open command :: want_path:true
+Requires-Python: >=3.10
+Requires-Dist: ChimeraX-Core~=1.0
+Requires-Dist: ChimeraX-Atomic~=1.0
+Requires-Dist: ChimeraX-DataFormats~=1.0
+Requires-Dist: ChimeraX-OpenCommand~=1.0
+Requires-Dist: ChimeraX-Surface~=1.0
+Requires-Dist: ChimeraX-UI~=1.0
+Requires-Dist: ChimeraX-ImageFormats~=1.0
+
+Choose Tools > Visualization > CNDB Trajectory, use File > Open, or run cndb.
