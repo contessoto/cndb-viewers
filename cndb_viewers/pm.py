@@ -140,10 +140,14 @@ class PyMolAdapter:
             self.clear()
         names = cmd.get_names('objects')
         if self.structure is None:
-            if not names and cmd.get('bg_rgb') == '0x000000':
+            if not scene.object_name and not names and cmd.get('bg_rgb') == '0x000000':
                 cmd.bg_color('white')
                 cmd.set('orthoscopic', 1)
-            prefix = 'cndb_' + cmd.get_legal_name(str(scene.name))[:40]
+            # PyMOL supplies a default basename or an explicit name for load.
+            # Leave room for "_view" and collision suffixes in PyMOL's name buffer.
+            prefix = (cmd.get_legal_name(scene.object_name)[:230] if scene.object_name
+                      else 'cndb_' + cmd.get_legal_name(str(scene.name))[:40])
+            prefix = prefix or 'cndb'
             self.structure = cmd.get_unused_name(prefix, 0)
             self.curve = cmd.get_unused_name(prefix + '_view', 0)
         self._scene = scene

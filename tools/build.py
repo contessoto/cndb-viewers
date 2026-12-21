@@ -25,11 +25,14 @@ def build(upstream):
         shutil.copyfile(upstream / "data" / name, data / name)
     shutil.copyfile(ROOT / "reader.lock", data / "reader.lock")
     shutil.copyfile(upstream / "LICENSE", package / "licenses" / "reader.txt")
-    for part in ("reader", "chimerax", "pymol"):
-        run(sys.executable, "tools/build_" + part + ".py", *([upstream] if part == "reader" else []))
-    dist = ROOT / "dist"
-    files = sorted(f for f in dist.iterdir() if f.suffix in {".whl", ".zip"})
-    (dist / "SHA256SUMS").write_text("".join(
+    run(sys.executable, "tools/build_reader.py", upstream)
+    # Each packager prints the exact archive it wrote. Keep earlier builds out of the manifest.
+    files = []
+    for part in ("chimerax", "pymol"):
+        path = subprocess.check_output([sys.executable, f"tools/build_{part}.py"], cwd=ROOT, text=True)
+        files.append(Path(path.rstrip("\r\n")))
+        print(path, end="")
+    (ROOT / "dist" / "SHA256SUMS").write_text("".join(
         f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files))
 
 

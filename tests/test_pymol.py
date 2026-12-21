@@ -2,9 +2,11 @@
 
 from dataclasses import replace
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import numpy as np
 
@@ -30,6 +32,32 @@ class PyMolTest(unittest.TestCase):
 
     def tearDown(self):
         cmd.reinitialize()
+
+    def test_plugin_load_honors_object_and_zoom(self):
+        from pymol import importing
+
+        archive = Path(__file__).resolve().parents[1] / 'dist' / 'cndb_viewer.zip'
+        with tempfile.TemporaryDirectory() as folder, patch.dict(importing.loadfunctions), \
+                patch.object(cmd, 'extend'), patch.object(sys, 'path', [folder, *sys.path]):
+            with ZipFile(archive) as plugin:
+                plugin.extractall(folder)
+            import cndb_viewer
+            self.assertIs(importing.loadfunctions['ndb'], cndb_viewer._load)
+            self.assertIs(importing.loadfunctions['cndb'], cndb_viewer._load)
+            path = Path(folder) / 'file.ndb'
+            path.write_text('CHROM 1 A1 chr9 1 1.5 2 3 1 10\nCHROM 2 B2 chr9 2 4 5 6 11 20\n')
+            view = cmd.get_view()
+            cmd.load(str(path), object='chr9', zoom=0)
+            self.assertEqual(cmd.count_atoms('chr9'), 2)
+            self.assertEqual(cmd.get_names('objects', enabled_only=1), ['chr9_view'])
+            np.testing.assert_allclose(cmd.get_view(), view)
+            cmd.set('auto_zoom', 0)
+            cmd.load(str(path), object='chr9')
+            self.assertEqual(cmd.count_atoms('chr9'), 2)
+            self.assertEqual(len(cmd.get_names('objects')), 4)
+            np.testing.assert_allclose(cmd.get_view(), view)
+            cmd.load(str(path), object='target9', zoom=1)
+            self.assertFalse(np.allclose(cmd.get_view(), view))
 
     def test_native_atoms_track_the_single_displayed_frame(self):
         a = self.viewer

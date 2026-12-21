@@ -15,7 +15,7 @@ from pymol import CmdException, cmd, importing
 _panel = _dispatch = None
 
 
-def _show(path='', trajectory=''):
+def _show(path='', trajectory='', object_name='', fit=True):
     global _panel
     from pymol.Qt import QtWidgets
     from .cndb_viewers.panel import Panel
@@ -29,7 +29,7 @@ def _show(path='', trajectory=''):
     _panel.raise_()
     _panel.activateWindow()
     if path:
-        _panel.open_source(path, trajectory)
+        _panel.open_source(path, trajectory, object_name, fit)
 
 
 def cndb(path='', trajectory=''):
@@ -49,22 +49,30 @@ EXAMPLES
     cndb chromosome.cndb
     cndb genome.cndb, replica1_chr21
     """
-    path = cmd.exp_path(str(path)) if path else ''
-    if _dispatch is not None:
-        _dispatch.requested.emit(path, str(trajectory))
+    _open(cmd.exp_path(str(path)) if path else '', str(trajectory))
+
+
+def _open(path, trajectory, object_name='', fit=True, _self=cmd):
+    if _dispatch is not None and _self is cmd:
+        _dispatch.requested.emit(path, trajectory, object_name, fit)
         return
     if not path:
         raise CmdException('Provide a file path, or start PyMOL with the Qt GUI.')
     from .cndb_viewers.geometry import load_scene
     from .cndb_viewers.pm import PyMolAdapter
 
-    adapter = PyMolAdapter(cmd)
-    adapter.draw(load_scene(path, str(trajectory)))
-    adapter.fit()
+    adapter = PyMolAdapter(_self)
+    scene = load_scene(path, trajectory)
+    scene.object_name = object_name
+    adapter.draw(scene)
+    if fit:
+        adapter.fit()
 
 
-def _load(filename):
-    cndb(filename)
+def _load(filename, prefix='', zoom=-1, _self=cmd):
+    # importing.load forwards the object name as "prefix" and expands filename.
+    fit = _self.get_setting_int('auto_zoom') if zoom < 0 else zoom
+    _open(filename, '', prefix, bool(fit), _self)
 
 
 def __init_plugin__(app=None):
@@ -75,13 +83,13 @@ def __init_plugin__(app=None):
     from pymol.Qt import QtCore
 
     class Dispatch(QtCore.QObject):
-        requested = QtCore.Signal(str, str)
+        requested = QtCore.Signal(str, str, str, bool)
 
-        @QtCore.Slot(str, str)
-        def display(self, path, trajectory):
+        @QtCore.Slot(str, str, str, bool)
+        def display(self, path, trajectory, object_name, fit):
             # Exceptions escaping a PyQt slot can terminate the application.
             try:
-                _show(path, trajectory)
+                _show(path, trajectory, object_name, fit)
             except Exception:
                 import traceback
                 traceback.print_exc()

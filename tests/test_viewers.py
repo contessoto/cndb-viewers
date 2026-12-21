@@ -1,3 +1,4 @@
+from base64 import urlsafe_b64encode
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
@@ -73,10 +74,16 @@ def test_dat_only(tmp_path):
 def test_paired_packages():
     root = Path(__file__).resolve().parents[1]
     dist = root / "dist"
+    manifest = (dist / "SHA256SUMS").read_text().splitlines()
     prefix = f"chimerax_cndb-{__version__}-py3-none-"
-    wheel = next(dist.glob(prefix + "*.whl"))
+    wheel_name, = [line.split("  ", 1)[1] for line in manifest if line.endswith(".whl")]
+    assert wheel_name.startswith(prefix) and Path(wheel_name).name == wheel_name
+    wheel = dist / wheel_name
     platform = wheel.stem.removeprefix(prefix)
-    release.verify_pair(wheel, dist / "cndb_viewer.zip", __version__,
+    plugin = dist / "cndb_viewer.zip"
+    expected = [f"{sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in (wheel, plugin)]
+    assert sorted(manifest) == sorted(expected)
+    release.verify_pair(wheel, plugin, __version__,
                         (root / "reader.lock").read_text().strip(), platform)
 
 
@@ -84,6 +91,9 @@ def test_paired_packages():
     ("", ""), ("platform", "Linux worker"), ("wheel", "wheel tag"),
     ("version", "plugin version"), ("lock", "reader SHA"),
     ("missing", "Missing"), ("different", "disagree"), ("syntax", "syntax"),
+    ("empty", "Empty panel"), ("entry", "Empty entry"), ("adapter", "empty pm.py"),
+    ("catalog", "Platforms disagree"), ("host", "Platforms disagree"),
+    ("record", "Invalid RECORD"), ("no_record", "Missing RECORD"),
     ("asset", "release assets"), ("digest", "SHA256SUMS"), ("index", "pluginindex"),
 ])
 def test_release_validation(tmp_path, monkeypatch, fault, reason):
@@ -99,6 +109,10 @@ def test_release_validation(tmp_path, monkeypatch, fault, reason):
         files["bin/cndb-worker"] = mac if suffix.startswith("macos") or fault == "platform" else linux
         if fault == "missing":
             del files["bin/cndb-worker"]
+        if fault == "empty":
+            files["panel.py"] = b""
+        if fault == "catalog" and suffix.startswith("linux"):
+            files["data/encode-tracks.tsv"] = b"other"
         if fault == "syntax":
             files["panel.py"] = b"type Alias = int\n"  # Python 3.12+
         info = "chimerax_cndb-1.2.3.dist-info/"
@@ -106,16 +120,26 @@ def test_release_validation(tmp_path, monkeypatch, fault, reason):
         with ZipFile(tmp_path / f"chimerax_cndb-1.2.3-{tag}.whl", "w") as cx:
             cx.writestr(info + "METADATA", "Name: ChimeraX-CNDB\nVersion: 1.2.3\n")
             cx.writestr(info + "WHEEL", "Tag: " + ("py3-none-any" if fault == "wheel" else tag))
-            cx.writestr("chimerax/cndb/__init__.py", "# entry")
+            cx.writestr("chimerax/cndb/__init__.py", "" if fault == "entry" else "# entry")
             cx.writestr("chimerax/cndb/cndb_viewers/chimera.py", "# adapter")
             for name, data in files.items():
                 cx.writestr("chimerax/cndb/cndb_viewers/" + name, data)
+            if fault != "no_record":
+                rows = []
+                for name in cx.namelist():
+                    data = cx.read(name)
+                    if fault == "record" and name == info + "METADATA":
+                        data = data.replace(b"1.2.3", b"1.2.2")  # Stale digest, correct length.
+                    digest = urlsafe_b64encode(sha256(data).digest()).decode().rstrip("=")
+                    rows.append(f"{name},sha256={digest},{len(data)}\n")
+                cx.writestr(info + "RECORD", "".join(rows) + info + "RECORD,,\n")
         if fault == "different":
             files["catalog.py"] = b"# other"
         with ZipFile(tmp_path / f"cndb_viewer-{suffix}.zip", "w") as pm:
             version = "1.2.2" if fault == "version" else "1.2.3"
             pm.writestr("cndb_viewer/__init__.py", f"# Version: {version}\n")
-            pm.writestr("cndb_viewer/cndb_viewers/pm.py", "# adapter")
+            adapter = "# other" if fault == "host" and suffix.startswith("linux") else "# adapter"
+            pm.writestr("cndb_viewer/cndb_viewers/pm.py", "" if fault == "adapter" else adapter)
             for name, data in files.items():
                 pm.writestr("cndb_viewer/cndb_viewers/" + name, data)
     sums = [f"{sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in tmp_path.iterdir()]

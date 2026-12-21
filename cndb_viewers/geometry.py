@@ -30,6 +30,7 @@ class Scene:
     genomic: object = None
     samples: int = 5
     chains: object = None
+    object_name: str = ""
 
 
 def rgb(color):

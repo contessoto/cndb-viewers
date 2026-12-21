@@ -1,8 +1,11 @@
 """Check the assembled GitHub release before publishing either viewer."""
 import argparse
 import ast
+from base64 import urlsafe_b64encode
+import csv
 from email.parser import BytesParser
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 import re
 from zipfile import BadZipFile, ZipFile
@@ -23,6 +26,19 @@ def check(condition, message):
         raise ValueError(message)
 
 
+def verify_record(archive, path):
+    """Check every file against the wheel's CSV manifest, including its own blank row."""
+    check(path in archive.namelist(), f"Missing RECORD in {archive.filename}")
+    rows = csv.reader(StringIO(archive.read(path).decode("utf-8")), strict=True)
+    expected = [[path, "", ""]]
+    for name in archive.namelist():
+        if name != path:
+            data = archive.read(name)
+            digest = urlsafe_b64encode(sha256(data).digest()).rstrip(b"=").decode("ascii")
+            expected.append([name, "sha256=" + digest, str(len(data))])
+    check(sorted(rows) == sorted(expected), f"Invalid RECORD in {archive.filename}")
+
+
 def read_package(archive, prefix, adapter, version, reader_sha):
     """Read the shared files without importing host modules or executing the worker."""
     names = archive.namelist()
@@ -31,13 +47,16 @@ def read_package(archive, prefix, adapter, version, reader_sha):
         if name.endswith(".py"):
             ast.parse(archive.read(name), filename=name, feature_version=(3, 10))
     entry = archive.read(prefix + "__init__.py")
+    check(entry.strip(), f"Empty entry point in {archive.filename}")
     if adapter == "pm.py":
         check(entry.startswith(f"# Version: {version}\n".encode()), "Wrong PyMOL plugin version")
     base = prefix + "cndb_viewers/"
     files = {name[len(base):]: archive.read(name) for name in names if name.startswith(base)}
-    check(files.pop(adapter, None), f"Missing {adapter} in {archive.filename}")
+    check(files.pop(adapter, b"").strip(), f"Missing or empty {adapter} in {archive.filename}")
     missing = REQUIRED - files.keys()
     check(not missing, f"Missing {sorted(missing)} in {archive.filename}")
+    for name in REQUIRED:
+        check(files[name].strip(), f"Empty {name} in {archive.filename}")
     check(files["data/reader.lock"].decode().strip() == reader_sha, "Wrong packaged reader SHA")
     embedded = re.search(rb'^__version__\s*=\s*["\']([^"\']+)["\']', files["__init__.py"], re.M)
     check(embedded and embedded[1] == version.encode(), "Wrong shared package version")
@@ -55,6 +74,7 @@ def verify_pair(wheel, plugin, version, reader_sha, platform):
               f"Wrong wheel tag in {wheel}")
         shared = read_package(cx, "chimerax/cndb/", "chimera.py", version, reader_sha)
         other = read_package(pm, "cndb_viewer/", "pm.py", version, reader_sha)
+        verify_record(cx, info + "RECORD")
         for name in shared.keys() | other.keys():
             check(shared.get(name) == other.get(name), f"{platform} packages disagree on {name}")
         worker = shared["bin/cndb-worker"]
@@ -65,6 +85,11 @@ def verify_pair(wheel, plugin, version, reader_sha, platform):
             # Little-endian 64-bit ELF, EM_X86_64.
             check(worker.startswith(b"\x7fELF\x02\x01") and worker[18:20] == b"\x3e\0",
                   "Expected an x86-64 Linux worker")
+        # Only the worker and the wheel's platform-specific metadata may vary by OS.
+        excluded = {info + "WHEEL", info + "RECORD", "chimerax/cndb/cndb_viewers/bin/cndb-worker",
+                    "cndb_viewer/cndb_viewers/bin/cndb-worker"}
+        return {name: archive.read(name) for archive in (cx, pm)
+                for name in archive.namelist() if name not in excluded}
 
 
 def verify_release(directory, tag, reader_sha):
@@ -82,8 +107,13 @@ def verify_release(directory, tag, reader_sha):
           "SHA256SUMS does not match the release assets")
     urls = [DOWNLOADS + plugin for _, plugin in pairs.values()]
     check(sorted(INDEX.read_text().splitlines()) == sorted(urls), "Wrong PyMOL pluginindex.txt")
+    reference = None
     for platform, (wheel, plugin) in pairs.items():
-        verify_pair(directory / wheel, directory / plugin, version, reader_sha, platform)
+        contents = verify_pair(directory / wheel, directory / plugin, version, reader_sha, platform)
+        if reference is not None:
+            for name in reference.keys() | contents.keys():
+                check(reference.get(name) == contents.get(name), f"Platforms disagree on {name}")
+        reference = contents
 
 
 if __name__ == "__main__":
@@ -94,6 +124,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         verify_release(args.directory, args.tag, args.reader_sha)
-    except (OSError, ValueError, SyntaxError, KeyError, BadZipFile) as e:
+    except (OSError, ValueError, SyntaxError, KeyError, BadZipFile, csv.Error) as e:
         parser.exit(1, f"Release verification failed: {e}\n")
     print(f"Verified both CNDB viewer packages on both platforms for {args.tag} ({args.reader_sha}).")

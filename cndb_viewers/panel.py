@@ -135,10 +135,11 @@ class Panel(W.QWidget):
         self.catalog = catalog.Catalog()
         self.reader = self.pending = self.frame = self.info = None
         self.group = self.path = self.candidate = ""
+        self.object_name, self.fit_on_open = "", True
         self.groups, self.track_rows, self.track = {}, [], None
         self.palette, self.ends = dict(geo.PALETTE), ["#ffffff", "#00843d"]
         self.pos = 0
-        self.playing = self.busy = self.closed = False
+        self.playing = self.busy = self.closed = self.seek_pending = False
         self.exporting = None
         self.poll = C.QTimer(self)
         self.poll.timeout.connect(self._finish)
@@ -420,7 +421,7 @@ class Panel(W.QWidget):
             if getattr(self, "queued", None):
                 args, self.queued = self.queued, None
                 self.open_source(*args)
-            elif getattr(self, "seek_pending", False) and self.reader and self.exporting is None:
+            elif self.seek_pending and self.reader and self.exporting is None:
                 self.seek_pending = False
                 self._read_controls()
 
@@ -468,12 +469,12 @@ class Panel(W.QWidget):
     def _inspect(self):
         self.open_source(self.source.text().strip())
 
-    def open_source(self, path, trajectory=""):
+    def open_source(self, path, trajectory="", object_name="", fit=True):
         if not path:
             return
         self.pause()
         if self.busy or self.exporting:
-            self.queued = (path, trajectory)
+            self.queued = (path, trajectory, object_name, fit)
             return
         self.debounce.stop()
         self.seek_pending = False
@@ -488,6 +489,7 @@ class Panel(W.QWidget):
             self.message(e, True)
             return
         self.candidate = str(path)
+        self.candidate_options = object_name, fit
         self.groups = {}
         select(self.replica, [])
         select(self.chromosome, [])
@@ -547,6 +549,7 @@ class Panel(W.QWidget):
                 self.reader.close()
                 self.adapter.clear()
             self.reader, self.pending = reader, None
+            self.object_name, self.fit_on_open = self.candidate_options
             self.path, self.group, self.info, self.frame = path, group, info, frame
             self.scale = geo.spacing(frame)
             self.name = Path(path).stem + (" · " + group if group != "/" else "")
@@ -579,7 +582,7 @@ class Panel(W.QWidget):
             self.align.blockSignals(False)
             self._sync_frame()
             self.adapter.draw(self.scene(frame))
-            if frame["observed"].any():
+            if self.fit_on_open and frame["observed"].any():
                 self.adapter.fit()
             self._enable()
             self.tabs.setCurrentIndex(1)
@@ -593,8 +596,10 @@ class Panel(W.QWidget):
         self.message(msg)
 
     def _sync_frame(self):
-        for w in (self.slider, self.number):
-            set_number(w, self.pos)
+        # A newer position can be queued while a read succeeds or fails.
+        if not self.seek_pending and not self.debounce.isActive():
+            for w in (self.slider, self.number):
+                set_number(w, self.pos)
         self.identifier.setText("ID  " + str(self.frame["id"]))
         self.detail.setText(f"Frame {self.pos:,} / {self.info['frames']-1:,}    ·    "
                             f"{self.frame['observed'].sum():,} / {len(self.info['types']):,} observed")
@@ -623,6 +628,9 @@ class Panel(W.QWidget):
 
         def arrived(result):
             frame, stats = result
+            # Commit the displayed frame and its reference only after the host
+            # accepts it. Let _finish pause and report any rendering failure.
+            self.adapter.draw(self.scene(frame))
             if self.auto_ref and frame["observed"].any():
                 self.auto_ref = False
                 set_number(self.reference, pos)
@@ -633,12 +641,8 @@ class Panel(W.QWidget):
             else:
                 fit = False
             self.pos, self.frame = pos, frame
-            wanted = self.slider.value()
             self._sync_frame()
-            if self.seek_pending or self.debounce.isActive():
-                set_number(self.slider, wanted)
-            self.redraw()
-            if fit:
+            if fit and self.fit_on_open:
                 self.adapter.fit()
             self._stats(stats)
         self._run(read, arrived)
@@ -731,10 +735,12 @@ class Panel(W.QWidget):
             self.message(e, True)
 
     def scene(self, frame):
-        return geo.make_scene(self.name, self.info, frame, self.scale,
-                              self.style.currentText(), self.width_spin.value(), self.alpha.value()/100,
-                              self.color.currentText(), self.show_sites.currentText(), self.gradient.currentText(),
-                              self.palette, getattr(self, "track_rgb", None), 2 if self.playing else 5)
+        scene = geo.make_scene(self.name, self.info, frame, self.scale,
+                               self.style.currentText(), self.width_spin.value(), self.alpha.value()/100,
+                               self.color.currentText(), self.show_sites.currentText(), self.gradient.currentText(),
+                               self.palette, getattr(self, "track_rgb", None), 2 if self.playing else 5)
+        scene.object_name = self.object_name
+        return scene
 
     def redraw(self, *_):
         if self.frame is None:

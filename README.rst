@@ -36,6 +36,9 @@ bundled by either host. Use a trusted checkout or verify SHA256SUMS.
   The viewer ZIP alone does not install the separate update command.
   Example command
   ``cndb /data/ENCFF161DID.cndb, replica1_chr21``.
+  PyMOL's ``cmd.load("sample.ndb", object="chr9", zoom=0)`` keeps the camera
+  in place and names the atoms ``chr9`` and the graphics ``chr9_view``.
+  PyMOL adjusts invalid or occupied names. Omit ``zoom`` to follow ``auto_zoom``.
   With headless PyMOL, initialize the installed plugin before calling the command.
 * Both plugins use the host Qt bindings and NumPy. The command with no
   arguments opens the panel in graphical mode. Headless opening reads a
