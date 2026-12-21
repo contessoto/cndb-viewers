@@ -1,0 +1,99 @@
+"""Check the assembled GitHub release before publishing either viewer."""
+import argparse
+import ast
+from email.parser import BytesParser
+from hashlib import sha256
+from pathlib import Path
+import re
+from zipfile import BadZipFile, ZipFile
+
+INDEX = Path(__file__).resolve().parents[1] / "pymol_plugin" / "pluginindex.txt"
+DOWNLOADS = "https://github.com/contessoto/cndb-viewers/releases/latest/download/"
+TARGETS = {"macosx_15_0_arm64": "macos-arm64", "linux_x86_64": "linux-x86_64"}
+REQUIRED = {
+    "__init__.py", "panel.py", "reader.py", "catalog.py", "geometry.py",
+    "export.py", "playback.py", "bin/cndb-worker", "data/reader.lock",
+    "data/encode-tracks.tsv", "data/encode-signals.tsv",
+    "data/related-tracks.tsv", "data/ndb-files.txt",
+}
+
+
+def check(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def read_package(archive, prefix, adapter, version, reader_sha):
+    """Read the shared files without importing host modules or executing the worker."""
+    names = archive.namelist()
+    check(len(names) == len(set(names)), f"Duplicate entries in {archive.filename}")
+    for name in names:
+        if name.endswith(".py"):
+            ast.parse(archive.read(name), filename=name, feature_version=(3, 10))
+    entry = archive.read(prefix + "__init__.py")
+    if adapter == "pm.py":
+        check(entry.startswith(f"# Version: {version}\n".encode()), "Wrong PyMOL plugin version")
+    base = prefix + "cndb_viewers/"
+    files = {name[len(base):]: archive.read(name) for name in names if name.startswith(base)}
+    check(files.pop(adapter, None), f"Missing {adapter} in {archive.filename}")
+    missing = REQUIRED - files.keys()
+    check(not missing, f"Missing {sorted(missing)} in {archive.filename}")
+    check(files["data/reader.lock"].decode().strip() == reader_sha, "Wrong packaged reader SHA")
+    embedded = re.search(rb'^__version__\s*=\s*["\']([^"\']+)["\']', files["__init__.py"], re.M)
+    check(embedded and embedded[1] == version.encode(), "Wrong shared package version")
+    return files
+
+
+def verify_pair(wheel, plugin, version, reader_sha, platform):
+    tag = "py3-none-" + platform
+    info = f"chimerax_cndb-{version}.dist-info/"
+    with ZipFile(wheel) as cx, ZipFile(plugin) as pm:
+        meta = BytesParser().parsebytes(cx.read(info + "METADATA"))
+        check(meta["Name"] == "ChimeraX-CNDB" and meta["Version"] == version,
+              f"Wrong wheel metadata in {wheel}")
+        check(BytesParser().parsebytes(cx.read(info + "WHEEL"))["Tag"] == tag,
+              f"Wrong wheel tag in {wheel}")
+        shared = read_package(cx, "chimerax/cndb/", "chimera.py", version, reader_sha)
+        other = read_package(pm, "cndb_viewer/", "pm.py", version, reader_sha)
+        for name in shared.keys() | other.keys():
+            check(shared.get(name) == other.get(name), f"{platform} packages disagree on {name}")
+        worker = shared["bin/cndb-worker"]
+        if platform == "macosx_15_0_arm64":
+            # Little-endian 64-bit Mach-O, CPU_TYPE_ARM64.
+            check(worker[:8] == bytes.fromhex("cffaedfe0c000001"), "Expected an arm64 macOS worker")
+        elif platform == "linux_x86_64":
+            # Little-endian 64-bit ELF, EM_X86_64.
+            check(worker.startswith(b"\x7fELF\x02\x01") and worker[18:20] == b"\x3e\0",
+                  "Expected an x86-64 Linux worker")
+
+
+def verify_release(directory, tag, reader_sha):
+    check(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag), "Expected a tag like v1.2.3")
+    check(re.fullmatch(r"[0-9a-f]{40}", reader_sha), "Expected a full reader commit SHA")
+    version = tag[1:]
+    pairs = {platform: (f"chimerax_cndb-{version}-py3-none-{platform}.whl",
+                        f"cndb_viewer-{suffix}.zip") for platform, suffix in TARGETS.items()}
+    assets = {name for pair in pairs.values() for name in pair}
+    names = {p.name for p in directory.iterdir() if not p.name.startswith(".")}
+    diff = names ^ (assets | {"SHA256SUMS"})
+    check(not diff, f"Missing or unexpected release assets: {sorted(diff)}")
+    expected = [f"{sha256((directory / name).read_bytes()).hexdigest()}  {name}" for name in assets]
+    check(sorted((directory / "SHA256SUMS").read_text().splitlines()) == sorted(expected),
+          "SHA256SUMS does not match the release assets")
+    urls = [DOWNLOADS + plugin for _, plugin in pairs.values()]
+    check(sorted(INDEX.read_text().splitlines()) == sorted(urls), "Wrong PyMOL pluginindex.txt")
+    for platform, (wheel, plugin) in pairs.items():
+        verify_pair(directory / wheel, directory / plugin, version, reader_sha, platform)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("tag")
+    parser.add_argument("reader_sha")
+    args = parser.parse_args()
+    try:
+        verify_release(args.directory, args.tag, args.reader_sha)
+    except (OSError, ValueError, SyntaxError, KeyError, BadZipFile) as e:
+        parser.exit(1, f"Release verification failed: {e}\n")
+    print(f"Verified both CNDB viewer packages on both platforms for {args.tag} ({args.reader_sha}).")

@@ -46,6 +46,15 @@ def check(session):
     assert model is host.model
     assert model.atoms[1].color[1] == 42
     np.testing.assert_allclose(model.atoms.coords, scene.xyz[scene.observed])
+    # B2 and B4 are isolated sites with identical bond masks.
+    host.draw(make_scene("CNDB test", info, frame, 1, show="B2"))
+    filtered = host.model
+    np.testing.assert_array_equal(filtered.atoms.displays, [False, False, True, False])
+    filtered.atoms[3].color = (42, 42, 42, 255)
+    host.draw(make_scene("CNDB test", info, frame, 1, show="B4"))
+    assert host.model is filtered
+    np.testing.assert_array_equal(filtered.atoms.displays, [False, False, False, True])
+    assert filtered.atoms[3].color[1] == 42
     host.native(False)
     host.draw(make_scene("CNDB test", info, frame, 1, style="Beads", show="A"))
     assert host.model.num_bonds == 1

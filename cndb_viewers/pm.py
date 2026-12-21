@@ -2,6 +2,7 @@
 
 import math
 from pathlib import Path
+import tempfile
 
 import numpy as np
 from chempy import Atom, Bond, models
@@ -153,7 +154,9 @@ class PyMolAdapter:
             return
         xyz = np.ascontiguousarray(scene.xyz[indices], dtype=np.float32)
         topology = (scene.types, scene.chains, scene.visible.tobytes(), scene.links.tobytes())
-        if self._topology != topology or self.structure not in names:
+        # load_coordset can fail silently after a native atom deletion.
+        if (self._topology != topology or self.structure not in names
+                or cmd.count_atoms(self.structure) != len(indices)):
             model = _molecule(scene, indices, xyz)
             transform = None
             if self.structure in names:
@@ -180,14 +183,14 @@ class PyMolAdapter:
 
     def save_png(self, path, width, height):
         path = Path(path)
-        output = str(path)
-        if not output.endswith('.png'):
-            output += '.png'
-        self.cmd.png(output, width=int(width), height=int(height), ray=int(self.quality), quiet=1)
-        if Path(output) != path:
-            Path(output).replace(path)
-        if not path.is_file() or path.stat().st_size == 0:
-            raise OSError(f'PyMOL could not save {path}')
+        # PyMOL appends .png to other names. Stage beside the target so the
+        # final rename is atomic and never uses an unrelated file as scratch.
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix='.cndb-') as tmp:
+            output = Path(tmp) / 'frame.png'
+            self.cmd.png(str(output), width=int(width), height=int(height), ray=int(self.quality), quiet=1)
+            if not output.is_file() or output.stat().st_size == 0:
+                raise OSError(f'PyMOL could not save {path}')
+            output.replace(path)
 
     def save_session(self, path):
         # PyMOL's save command changes the target used by File > Save. Restore it.

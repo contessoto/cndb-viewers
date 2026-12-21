@@ -4,6 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -44,6 +45,18 @@ class PyMolTest(unittest.TestCase):
         self.assertEqual(cmd.count_states(a.curve), 1)
         a.native(False)
         self.assertEqual(cmd.get_names('objects', enabled_only=1), [a.curve])
+
+    def test_native_site_removal_rebuilds_before_next_frame(self):
+        a = self.viewer
+        a.draw(self.scene)
+        a.native(True)
+        cmd.remove(a.structure + ' and ID 2')
+        self.assertEqual(cmd.count_atoms(a.structure), 4)
+        updated = self.scene.xyz + 10.
+        a.draw(replace(self.scene, xyz=updated))
+        np.testing.assert_allclose(cmd.get_coordset(a.structure, 1), updated)
+        self.assertEqual([atom.id for atom in cmd.get_model(a.structure).atom], [1, 2, 3, 4, 5])
+        self.assertEqual(cmd.get_names('objects', enabled_only=1), [a.structure])
 
     def test_gaps_and_masks_preserve_site_numbers(self):
         a = self.viewer
@@ -111,6 +124,28 @@ class PyMolTest(unittest.TestCase):
             cmd.load(str(pse))
             self.assertEqual(cmd.count_atoms(a.structure), 5)
             self.assertEqual(cmd.get_names('objects', enabled_only=1), [a.curve])
+
+    def test_extensionless_png_preserves_neighbor(self):
+        a = self.viewer
+        a.draw(self.scene)
+        a.fit()
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'frame'
+            neighbor = target.with_suffix('.png')
+            neighbor.write_bytes(b'previous export')
+            a.save_png(target, 160, 128)
+            self.assertEqual(target.read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
+            self.assertEqual(neighbor.read_bytes(), b'previous export')
+            self.assertEqual(set(Path(folder).iterdir()), {target, neighbor})
+
+    def test_failed_png_preserves_existing_target(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(cmd, 'png', return_value=None):
+            target = Path(folder) / 'frame.png'
+            target.write_bytes(b'previous export')
+            with self.assertRaises(OSError):
+                self.viewer.save_png(target, 160, 128)
+            self.assertEqual(target.read_bytes(), b'previous export')
+            self.assertEqual(list(Path(folder).iterdir()), [target])
 
 
 if __name__ == '__main__':

@@ -12,7 +12,7 @@ Installation
 Download a wheel or plugin ZIP from the
 `latest release <https://github.com/contessoto/cndb-viewers/releases/latest>`_.
 Choose your operating system and CPU. Keep the PyMOL ZIP intact.
-The macOS build targets Apple Silicon. The Ubuntu 24.04 x86-64 build
+The macOS build targets macOS 15 or newer on Apple Silicon. The Ubuntu 24.04 x86-64 build
 requires the system HDF5, curl, Tcl 8.6 and zlib runtime libraries.
 These packages are development builds. They are not signed, notarized or
 bundled by either host. Use a trusted checkout or verify SHA256SUMS.
@@ -31,6 +31,9 @@ bundled by either host. Use a trusted checkout or verify SHA256SUMS.
   forgets the URL. For local installation choose Install from local file
   and select the downloaded plugin ZIP, not the source archive.
   Enable loading at startup. Restart, then choose Plugin → CNDB Trajectory.
+  Users with the optional ``cndb_install.py`` installer can choose Plugin →
+  CNDB Trajectory - Install or Update to check GitHub and confirm an update.
+  The viewer ZIP alone does not install the separate update command.
   Example command
   ``cndb /data/ENCFF161DID.cndb, replica1_chr21``.
   With headless PyMOL, initialize the installed plugin before calling the command.
@@ -106,10 +109,21 @@ The shared C reader, alignment, track mapping and catalogs follow that
 revision. New VMD Tcl controls and host rendering changes require a port
 in the shared Qt panel or individual adapters. Increment the plugin version
 in both the package and PyMOL metadata before tagging a new distribution.
-A pushed vX.Y.Z tag matching the package version publishes the tested wheels,
-plugin ZIPs and SHA256SUMS to GitHub Releases. The PyMOL index points to the
-latest release. Publishing to the ChimeraX Toolshed is a separate
-author action. PyMOL users install or replace their ZIP through Plugin Manager.
+On main and pull requests, CI builds both platforms, runs the PyMOL and Qt
+tests and checks the four installers together. Checks include platform,
+version, reader revision, shared files, checksums and the PyMOL repository
+index. Run the native ChimeraX tests locally before publishing.
+
+Push a matching ``vX.Y.Z`` tag on the tested commit. The workflow creates
+the GitHub release with both wheels, both ZIPs and SHA256SUMS. Creating the
+release by hand first would block that step. The PyMOL repository index
+points to the latest published release. Existing installations update on
+request. Changes to the community installer itself require a separate review.
+
+Upload the new wheels separately through the
+`ChimeraX Toolshed <https://cxtoolshed.rbvi.ucsf.edu/submit_app/>`_.
+Use the same account for subsequent versions of an approved bundle.
+See the `distribution guide <https://chimerax.readthedocs.io/en/latest/writing_bundles.html#distributing-bundles>`_.
 
 The MIT license covers the reader and viewer code. See
 ``cndb_viewers/licenses`` for bundled library notices.

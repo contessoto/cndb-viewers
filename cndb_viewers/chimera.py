@@ -144,6 +144,10 @@ class ChimeraAdapter:
             bonds.displays = mesh is None
             bonds.halfbonds = True
             bonds.radii = float(scene.radius * (0.32 if scene.style == "Beads" else 1))
+        elif len(indices) and not np.array_equal(self._scene.visible, scene.visible):
+            # Isolated sites may change visibility without changing any bonds.
+            # Honor the new filter while preserving native styling edits.
+            model.atoms.displays = scene.visible[indices]
         if rebuild and add:
             if not self.session.models.list():
                 self._fresh_view()

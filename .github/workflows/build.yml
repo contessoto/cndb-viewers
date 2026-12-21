@@ -62,19 +62,24 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libhdf5-dev libcurl4-openssl-dev tcl8.6-dev zlib1g-dev pkg-config
+          sudo apt-get install -y libhdf5-dev libcurl4-openssl-dev tcl8.6-dev zlib1g-dev pkg-config libglu1-mesa libegl1
       - if: runner.os == 'macOS'
         run: |
           brew install hdf5 libaec pkgconf
           export TCL_PREFIX="$RUNNER_TEMP/tcl86"
           echo "TCL_PREFIX=$TCL_PREFIX" >> "$GITHUB_ENV"
+          export MACOSX_DEPLOYMENT_TARGET=15.0
+          echo "MACOSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET" >> "$GITHUB_ENV"
           tools/build_tcl.sh
       - name: Build and validate both packages
         env:
+          QT_QPA_PLATFORM: offscreen
           READER_SHA: ${{ needs.reader.outputs.sha }}
         run: |
           printf '%s\n' "$READER_SHA" > reader.lock
-          python -m pip install numpy h5py pytest
+          python -m pip install --only-binary=:all: numpy h5py pytest 'pymol-open-source==3.2.0a0.post5859' 'PyQt5==5.15.11'
+          # The native PyMOL and panel tests otherwise skip when Qt is absent.
+          python -c 'from pymol import cmd; from pymol.Qt import QtWidgets; print(cmd.get_version())'
           python tools/build.py
           python -m pytest -q
           cp reader.lock dist/
@@ -84,13 +89,16 @@ jobs:
           path: dist/
           retention-days: 14
 
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'contessoto/cndb-viewers'
+  verify:
     needs: [reader, package]
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
           path: packages
@@ -99,7 +107,10 @@ jobs:
           READER_SHA: ${{ needs.reader.outputs.sha }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag=$(python -c 'from cndb_viewers import __version__; print("v" + __version__)')
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          fi
           mkdir release
           for os in macos-15 ubuntu-24.04; do
             platform=macos-arm64
@@ -107,16 +118,37 @@ jobs:
             dir="packages/cndb-$os-$READER_SHA"
             (cd "$dir" && sha256sum -c SHA256SUMS)
             test "$(cat "$dir/reader.lock")" = "$READER_SHA"
-            cp "$dir"/chimerax_cndb-"${GITHUB_REF_NAME#v}"-*.whl release/
+            cp "$dir"/chimerax_cndb-"${tag#v}"-*.whl release/
             cp "$dir/cndb_viewer.zip" "release/cndb_viewer-$platform.zip"
           done
           (cd release && sha256sum *.whl *.zip > SHA256SUMS)
+          python tools/verify_release.py release "$tag" "$READER_SHA"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: verified-release
+          path: release/
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'contessoto/cndb-viewers'
+    needs: [reader, verify]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+          path: release
       - name: Publish installers
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           READER_SHA: ${{ needs.reader.outputs.sha }}
         run: |
           set -euo pipefail
+          (cd release && sha256sum -c SHA256SUMS)
           cat > notes.txt <<EOF
           Choose a ChimeraX wheel (.whl) or a PyMOL Plugin Manager archive (.zip) for your platform. The two source-code archives are for developers.
 
@@ -126,7 +158,7 @@ jobs:
 
           \`https://raw.githubusercontent.com/contessoto/cndb-viewers/main/pymol_plugin/\`
 
-          macOS requires Apple Silicon. Linux targets Ubuntu 24.04 x86-64 with the distribution's HDF5, Tcl 8.6, curl and zlib libraries. These community builds are unsigned.
+          macOS 15 or later requires Apple Silicon for this build. Linux targets Ubuntu 24.04 x86-64 with the distribution's HDF5, Tcl 8.6, curl and zlib libraries. These community builds are unsigned.
           EOF
           gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
              --title "CNDB Trajectory $GITHUB_REF_NAME" --notes-file notes.txt release/*

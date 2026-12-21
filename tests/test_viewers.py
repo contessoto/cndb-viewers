@@ -1,3 +1,4 @@
+from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile
 import numpy as np
@@ -5,6 +6,7 @@ import pytest
 
 from cndb_viewers import __version__, catalog, geometry as g, export
 from cndb_viewers.playback import next_frame
+from tools import verify_release as release
 
 
 def example(show="All"):
@@ -71,10 +73,61 @@ def test_dat_only(tmp_path):
 def test_paired_packages():
     root = Path(__file__).resolve().parents[1]
     dist = root / "dist"
-    with ZipFile(next(dist.glob(f"chimerax_cndb-{__version__}-*.whl"))) as cx, ZipFile(dist / "cndb_viewer.zip") as pm:
-        for path in ("reader.py", "geometry.py", "panel.py", "bin/cndb-worker", "data/reader.lock"):
-            a = cx.read("chimerax/cndb/cndb_viewers/" + path)
-            b = pm.read("cndb_viewer/cndb_viewers/" + path)
-            assert a == b
-            if path.endswith("reader.lock"):
-                assert a == (root / "reader.lock").read_bytes()
+    prefix = f"chimerax_cndb-{__version__}-py3-none-"
+    wheel = next(dist.glob(prefix + "*.whl"))
+    platform = wheel.stem.removeprefix(prefix)
+    release.verify_pair(wheel, dist / "cndb_viewer.zip", __version__,
+                        (root / "reader.lock").read_text().strip(), platform)
+
+
+@pytest.mark.parametrize("fault,reason", [
+    ("", ""), ("platform", "Linux worker"), ("wheel", "wheel tag"),
+    ("version", "plugin version"), ("lock", "reader SHA"),
+    ("missing", "Missing"), ("different", "disagree"), ("syntax", "syntax"),
+    ("asset", "release assets"), ("digest", "SHA256SUMS"), ("index", "pluginindex"),
+])
+def test_release_validation(tmp_path, monkeypatch, fault, reason):
+    # Tiny stand-ins for both runners. Recompute checksums even for a bad
+    # package, so each failure exercises the intended check inside the archive.
+    lock = "a" * 40
+    mac = bytes.fromhex("cffaedfe0c000001")
+    linux = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0"
+    for platform, suffix in release.TARGETS.items():
+        files = dict.fromkeys(release.REQUIRED, b"# fixture\n")
+        files["__init__.py"] = b'__version__ = "1.2.3"\n'
+        files["data/reader.lock"] = b"b" * 40 if fault == "lock" else lock.encode()
+        files["bin/cndb-worker"] = mac if suffix.startswith("macos") or fault == "platform" else linux
+        if fault == "missing":
+            del files["bin/cndb-worker"]
+        if fault == "syntax":
+            files["panel.py"] = b"type Alias = int\n"  # Python 3.12+
+        info = "chimerax_cndb-1.2.3.dist-info/"
+        tag = "py3-none-" + platform
+        with ZipFile(tmp_path / f"chimerax_cndb-1.2.3-{tag}.whl", "w") as cx:
+            cx.writestr(info + "METADATA", "Name: ChimeraX-CNDB\nVersion: 1.2.3\n")
+            cx.writestr(info + "WHEEL", "Tag: " + ("py3-none-any" if fault == "wheel" else tag))
+            cx.writestr("chimerax/cndb/__init__.py", "# entry")
+            cx.writestr("chimerax/cndb/cndb_viewers/chimera.py", "# adapter")
+            for name, data in files.items():
+                cx.writestr("chimerax/cndb/cndb_viewers/" + name, data)
+        if fault == "different":
+            files["catalog.py"] = b"# other"
+        with ZipFile(tmp_path / f"cndb_viewer-{suffix}.zip", "w") as pm:
+            version = "1.2.2" if fault == "version" else "1.2.3"
+            pm.writestr("cndb_viewer/__init__.py", f"# Version: {version}\n")
+            pm.writestr("cndb_viewer/cndb_viewers/pm.py", "# adapter")
+            for name, data in files.items():
+                pm.writestr("cndb_viewer/cndb_viewers/" + name, data)
+    sums = [f"{sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in tmp_path.iterdir()]
+    manifest = tmp_path / "SHA256SUMS"
+    manifest.write_text("\n".join(sums) if fault != "digest" else "")
+    if fault == "index":
+        monkeypatch.setattr(release, "INDEX", manifest)
+    if fault == "asset":
+        next(tmp_path.glob("*.zip")).unlink()
+
+    if not fault:
+        release.verify_release(tmp_path, "v1.2.3", lock)
+    else:
+        with pytest.raises((ValueError, SyntaxError), match=reason if fault != "syntax" else None):
+            release.verify_release(tmp_path, "v1.2.3", lock)
