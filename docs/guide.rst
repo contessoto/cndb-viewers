@@ -6,7 +6,12 @@ CNDB Trajectory user guide
 Install from a file
 -------------------
 
-For ChimeraX, download one **.whl** from the
+In ChimeraX 1.13, run ``toolshed install ChimeraX-CNDB`` if your catalog
+is up to date. If it lists an older version, choose **Tools → More Tools…**,
+search for **CNDB** and click **Install** or **Upgrade**. When opening an
+unrecognized CNDB file, you may also see **Install the CNDB bundle** in the Log.
+
+To install from a local file, download one **.whl** from the
 `latest release <https://github.com/contessoto/cndb-viewers/releases/latest>`_.
 Choose ``macosx_15_0_arm64`` for macOS 15+ on Apple Silicon or
 ``linux_x86_64`` for Ubuntu 24.04 on Intel or AMD.

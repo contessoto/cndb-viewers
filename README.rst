@@ -8,11 +8,12 @@ Each plugin includes the reader. No VMD installation is needed.
 ChimeraX
 --------
 
-1. In ChimeraX 1.13, enter ``toolshed install ChimeraX-CNDB`` in the command line.
-   You can also find `CNDB in the Toolshed <https://cxtoolshed.rbvi.ucsf.edu/apps/chimeraxcndb>`_.
-2. Restart ChimeraX. Choose **File → Open** and select a ``.cndb`` or ``.ndb`` file.
+1. In ChimeraX 1.13, choose **Tools → More Tools…** and search for
+   `CNDB <https://cxtoolshed.rbvi.ucsf.edu/apps/chimeraxcndb>`_.
+2. Click **Install** (or **Upgrade**) and restart ChimeraX.
+3. Choose **File → Open** and select a ``.cndb`` or ``.ndb`` file.
 
-If your version cannot find the bundle, use the `local wheel instructions <docs/guide.rst#install-from-a-file>`_.
+`Command line and manual installation <docs/guide.rst#install-from-a-file>`_
 
 PyMOL
 -----
