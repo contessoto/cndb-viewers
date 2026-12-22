@@ -1,6 +1,8 @@
 from base64 import urlsafe_b64encode
 from hashlib import sha256
 from pathlib import Path
+import subprocess
+import sys
 from zipfile import ZipFile
 import numpy as np
 import pytest
@@ -87,8 +89,42 @@ def test_paired_packages():
                         (root / "reader.lock").read_text().strip(), platform)
 
 
+@pytest.mark.parametrize("viewer", ["chimerax", "pymol"])
+def test_packaged_reader(tmp_path, viewer):
+    """Exercise the installed reader independently of the checkout and its PATH."""
+    import h5py
+
+    dist = Path(__file__).resolve().parents[1] / "dist"
+    names = [line.split("  ", 1)[1] for line in (dist / "SHA256SUMS").read_text().splitlines()]
+    extension = ".whl" if viewer == "chimerax" else ".zip"
+    archive, = [dist / name for name in names if name.endswith(extension)]
+    with ZipFile(archive) as z:
+        z.extractall(tmp_path)
+    root = tmp_path / ("chimerax/cndb" if viewer == "chimerax" else "cndb_viewer")
+    work = tmp_path / "Célula 21"
+    work.mkdir()
+    data = work / "trajetória.cndb"
+    with h5py.File(data, "w") as h:
+        for i in range(1, 6):
+            h.create_dataset(str(i), data=np.arange(3000, dtype="f").reshape(-1, 3) + i,
+                             compression="gzip")
+    subprocess.run([sys.executable, "-I", "-c", """
+import sys
+sys.path.insert(0, sys.argv[1])
+import numpy as np
+from cndb_viewers import __version__
+from cndb_viewers.reader import Reader
+assert __version__ == sys.argv[3]
+with Reader() as reader:
+    assert reader.open(sys.argv[2])["frames"] == 5
+    for i in (4, 0, 3, 1, 2):
+        np.testing.assert_array_equal(reader.frame(i)["xyz"],
+                                      np.arange(3000).reshape(-1, 3) + i + 1)
+""", str(root), str(data), __version__], check=True, cwd=work, timeout=45)
+
+
 @pytest.mark.parametrize("fault,reason", [
-    ("", ""), ("platform", "Linux worker"), ("wheel", "wheel tag"),
+    ("", ""), ("platform", "Linux worker"), ("windows", "Windows worker"), ("wheel", "wheel tag"),
     ("version", "plugin version"), ("lock", "reader SHA"),
     ("missing", "Missing"), ("different", "disagree"), ("syntax", "syntax"),
     ("empty", "Empty panel"), ("entry", "Empty entry"), ("adapter", "empty pm.py"),
@@ -97,18 +133,22 @@ def test_paired_packages():
     ("asset", "release assets"), ("digest", "SHA256SUMS"), ("index", "pluginindex"),
 ])
 def test_release_validation(tmp_path, monkeypatch, fault, reason):
-    # Tiny stand-ins for both runners. Recompute checksums even for a bad
+    # Tiny stand-ins for all three runners. Recompute checksums even for a bad
     # package, so each failure exercises the intended check inside the archive.
     lock = "a" * 40
     mac = bytes.fromhex("cffaedfe0c000001")
     linux = b"\x7fELF\x02\x01" + bytes(12) + b"\x3e\0"
+    cpu = b"\x64\xaa" if fault == "windows" else b"\x64\x86"
+    windows = b"MZ" + bytes(58) + b"\x40\0\0\0PE\0\0" + cpu + bytes(18) + b"\x0b\x02"
     for platform, suffix in release.TARGETS.items():
         files = dict.fromkeys(release.REQUIRED, b"# fixture\n")
         files["__init__.py"] = b'__version__ = "1.2.3"\n'
         files["data/reader.lock"] = b"b" * 40 if fault == "lock" else lock.encode()
-        files["bin/cndb-worker"] = mac if suffix.startswith("macos") or fault == "platform" else linux
+        binary = "bin/cndb-worker.exe" if suffix.startswith("windows") else "bin/cndb-worker"
+        files[binary] = windows if suffix.startswith("windows") else (
+            mac if suffix.startswith("macos") or fault == "platform" else linux)
         if fault == "missing":
-            del files["bin/cndb-worker"]
+            del files[binary]
         if fault == "empty":
             files["panel.py"] = b""
         if fault == "catalog" and suffix.startswith("linux"):
@@ -155,3 +195,20 @@ def test_release_validation(tmp_path, monkeypatch, fault, reason):
     else:
         with pytest.raises((ValueError, SyntaxError), match=reason if fault != "syntax" else None):
             release.verify_release(tmp_path, "v1.2.3", lock)
+
+
+def test_stable_tag_sets_both_versions(tmp_path):
+    from tools.stamp_version import stamp
+
+    core = tmp_path / "cndb_viewers" / "__init__.py"
+    entry = tmp_path / "pymol_plugin" / "__init__.py"
+    for path in (core, entry):
+        path.parent.mkdir()
+    core.write_bytes(b'__version__ = "0.1.3"\n')
+    entry.write_bytes(b'# Version: 0.1.3\n# Author\n')
+    for invalid in ("v1", "v01.2.3", "v1.2.3-rc1", "v1.2.3\n", "v1/2/3"):
+        with pytest.raises(ValueError):
+            stamp(invalid, tmp_path)
+    stamp("v0.1.4", tmp_path)
+    assert core.read_bytes() == b'__version__ = "0.1.4"\n'
+    assert entry.read_bytes() == b'# Version: 0.1.4\n# Author\n'

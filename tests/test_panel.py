@@ -45,6 +45,10 @@ class Renderer:
 class TestPanel(unittest.TestCase):
     def setUp(self):
         self.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+        # Windows keeps the NDB file locked until panel.shutdown closes its reader.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
         self.panel = Panel(Renderer())
         self.addCleanup(self.panel.shutdown)
 
@@ -56,9 +60,7 @@ class TestPanel(unittest.TestCase):
             self.assertLess(time.monotonic(), end, self.panel.status.text())
 
     def open_trajectory(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        path = Path(folder.name) / "three.ndb"
+        path = self.folder / "three.ndb"
         path.write_text("".join(
             f"MODEL {i}\nCHROM 1 A1 chr4 1 1.5 2 3 1 10\n"
             f"CHROM 2 B2 chr4 2 {i} 5 6 11 20\nENDMDL\n"

@@ -1,5 +1,6 @@
 """End-to-end protocol and VMD parity tests. No external network required."""
 import gzip
+import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import re
@@ -11,7 +12,7 @@ from zipfile import ZipFile
 
 import numpy as np
 
-from cndb_viewers.reader import Reader
+from cndb_viewers.reader import Reader, _WORKER
 
 try:
     import h5py
@@ -30,8 +31,9 @@ class ReaderTests(unittest.TestCase):
     def test_plugin_manager_extraction_keeps_worker_until_exit(self):
         archive = Path(__file__).resolve().parents[1] / "dist" / "cndb_viewer.zip"
         with ZipFile(archive) as z:
-            installed = Path(z.extract("cndb_viewer/cndb_viewers/bin/cndb-worker", self.folder))
-        installed.chmod(0o600)
+            installed = Path(z.extract(f"cndb_viewer/cndb_viewers/bin/{_WORKER.name}", self.folder))
+        if os.name != "nt":
+            installed.chmod(0o600)
         path = self.folder / "small.ndb"
         path.write_text("CHROM 1 A1 chr4 1 1.5 2 3 1 10\n")
         with patch("cndb_viewers.reader._WORKER", installed):
@@ -41,11 +43,16 @@ class ReaderTests(unittest.TestCase):
                     self.assertTrue(launched.is_file())
                     self.assertEqual(reader.open(path)["frames"], 1)
                     self.assertEqual(reader.frame(0)["xyz"][0, 0], 1.5)
-                self.assertFalse(launched.exists())
-        self.assertEqual(installed.stat().st_mode & 0o777, 0o600)
+                if os.name == "nt":
+                    self.assertEqual(launched, installed)
+                else:
+                    self.assertFalse(launched.exists())
+        if os.name != "nt":
+            self.assertEqual(installed.stat().st_mode & 0o777, 0o600)
 
     def test_ndb_labels_bond_breaks_and_literal_paths(self):
-        path = self.folder / "Célula [exit]; $x {1}\t.ndb"
+        tab = "" if os.name == "nt" else "\t"
+        path = self.folder / ("Célula [exit]; $x {1}" + tab + ".ndb")
         path.write_text("MODEL 42\n"
                         "CHROM 1 A1 chr4 1 1.5 2 3 1 10\n"
                         "CHROM 2 B2 chr4 2 4 5 6 11 20\n"

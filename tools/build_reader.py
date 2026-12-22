@@ -2,7 +2,8 @@
 
 macOS: set TCL_PREFIX to a static Tcl 8.6 install and install hdf5, libaec
 and pkg-config via Homebrew. Linux: install development packages for HDF5,
-libcurl, zlib, Tcl 8.6 and pkg-config. No VMD installation is required.
+libcurl, zlib, Tcl 8.6 and pkg-config. Windows: use MSYS2 UCRT64 with
+tools/build_windows.sh. No VMD installation is required.
 """
 import argparse
 import json
@@ -14,7 +15,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-WORKER = ROOT / "cndb_viewers" / "bin" / "cndb-worker"
+WORKER = ROOT / "cndb_viewers" / "bin" / ("cndb-worker.exe" if os.name == "nt" else "cndb-worker")
 
 
 def pkg(*options):
@@ -23,6 +24,16 @@ def pkg(*options):
 
 
 def flags():
+    if sys.platform == "win32":
+        deps = ROOT / "build" / "windows"
+        return ["-include", ROOT / "native" / "windows_compat.h", "-DSTATIC_BUILD",
+                "-DCURL_STATICLIB", "-DH5_BUILT_AS_STATIC_LIB", f"-I{deps / 'include'}",
+                f"-L{deps / 'lib'}", "-static", "-s", "-Wl,--start-group", "-ltcl86",
+                "-lhdf5", "-lsz", "-laec", "-lz-ng", "-lz", "-lcurl", "-lwinpthread",
+                "-Wl,--end-group",
+                "-luserenv", "-lnetapi32", "-ladvapi32", "-luser32", "-lshell32",
+                "-lshlwapi", "-lcrypt32", "-lbcrypt", "-lwldap32", "-lws2_32",
+                "-liphlpapi", "-lsecur32", "-lnormaliz"]
     if sys.platform != "darwin":
         tcl = os.getenv("TCL_PKG")
         if not tcl:

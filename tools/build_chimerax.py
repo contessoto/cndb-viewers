@@ -31,7 +31,7 @@ def platform_tag(worker):
 
 def build():
     version = runpy.run_path(str(PACKAGE / "__init__.py"))["__version__"]
-    worker = PACKAGE / "bin/cndb-worker"
+    worker = PACKAGE / "bin" / ("cndb-worker.exe" if sys.platform == "win32" else "cndb-worker")
     for required in (worker, PACKAGE / "reader.py", PACKAGE / "data/encode-tracks.tsv"):
         if not required.is_file():
             raise SystemExit(f"Build the reader and catalogs first. Missing {required}")
@@ -40,9 +40,10 @@ def build():
     info = f"{dist}.dist-info"
     target = ROOT / "dist" / f"{dist}-{tag}.whl"
     target.parent.mkdir(exist_ok=True)
-    metadata = (ROOT / "chimerax/METADATA").read_text().format(version=version)
+    metadata = (ROOT / "chimerax/METADATA").read_text(encoding="utf-8").format(version=version)
     paths = [path for path in PACKAGE.glob("*.py") if path.name != "pm.py"]
-    for subdir in ("bin", "data", "licenses"):
+    paths.append(worker)
+    for subdir in ("data", "licenses"):
         files = [f for f in (PACKAGE / subdir).glob("*") if f.is_file() and not f.name.startswith(".")]
         if not files:
             raise SystemExit(f"Build the reader first. Missing files in {PACKAGE / subdir}")

@@ -49,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -74,16 +74,57 @@ jobs:
           export MACOSX_DEPLOYMENT_TARGET=15.0
           echo "MACOSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET" >> "$GITHUB_ENV"
           tools/build_tcl.sh
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-hdf5
+            mingw-w64-ucrt-x86_64-libaec mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-zlib-ng
+      - if: runner.os == 'Windows'
+        uses: actions/cache/restore@v4
+        id: winlibs
+        with:
+          path: build/windows
+          key: winlibs-${{ hashFiles('tools/build_windows.sh') }}
+      - if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          echo "UCRT_PREFIX=$(cygpath -m /ucrt64)" >> "$GITHUB_ENV"
+          if [ "${{ steps.winlibs.outputs.cache-hit }}" != true ]; then tools/build_windows.sh; fi
+      - if: runner.os == 'Windows' && steps.winlibs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/windows
+          key: winlibs-${{ hashFiles('tools/build_windows.sh') }}
       - name: Build and validate both packages
+        shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
+          PYTHONUTF8: "1"
           READER_SHA: ${{ needs.reader.outputs.sha }}
         run: |
           printf '%s\n' "$READER_SHA" > reader.lock
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            python tools/stamp_version.py "$GITHUB_REF_NAME"
+          fi
           python -m pip install --only-binary=:all: numpy h5py pytest 'pymol-open-source==3.2.0a0.post5859' 'PyQt5==5.15.11'
           # The native PyMOL and panel tests otherwise skip when Qt is absent.
           python -c 'from pymol import cmd; from pymol.Qt import QtWidgets; print(cmd.get_version())'
-          python tools/build.py
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            PATH="$(cygpath -u "$UCRT_PREFIX")/bin:$PATH" CC=gcc python tools/build.py
+            "$UCRT_PREFIX/bin/objdump.exe" -p cndb_viewers/bin/cndb-worker.exe |
+              awk '/DLL Name:/ {print tolower($3)}' | tr -d '\r' | tee windows-dlls.txt
+            test -s windows-dlls.txt
+            if grep -Ev '^(api-ms-win-[a-z0-9-]+|advapi32|bcrypt|crypt32|gdi32|iphlpapi|kernel32|msvcrt|netapi32|normaliz|ntdll|ole32|secur32|shell32|shlwapi|ucrtbase|user32|userenv|wldap32|ws2_32)\.dll$' windows-dlls.txt; then
+              echo "Unexpected Windows dependency" >&2
+              exit 1
+            fi
+          else
+            python tools/build.py
+          fi
           if [[ "$RUNNER_OS" == Linux ]]; then
             # Check the actual binary, including any libraries auto-detected on the runner.
             readelf -d cndb_viewers/bin/cndb-worker | grep NEEDED | tee /tmp/worker-libs
@@ -113,19 +154,20 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: packages
-      - name: Verify both builds and assemble versioned assets
+      - name: Verify all three builds and assemble versioned assets
         env:
           READER_SHA: ${{ needs.reader.outputs.sha }}
         run: |
           set -euo pipefail
           tag=$(python -c 'from cndb_viewers import __version__; print("v" + __version__)')
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            test "$GITHUB_REF_NAME" = "$tag"
+            tag="$GITHUB_REF_NAME"
           fi
           mkdir release
-          for os in macos-15 ubuntu-24.04; do
+          for os in macos-15 ubuntu-24.04 windows-2025; do
             platform=macos-arm64
             if [ "$os" = ubuntu-24.04 ]; then platform=linux-x86_64; fi
+            if [ "$os" = windows-2025 ]; then platform=windows-x86_64; fi
             dir="packages/cndb-$os-$READER_SHA"
             (cd "$dir" && sha256sum -c SHA256SUMS)
             test "$(cat "$dir/reader.lock")" = "$READER_SHA"
@@ -169,7 +211,7 @@ jobs:
 
           \`https://raw.githubusercontent.com/contessoto/cndb-viewers/main/pymol_plugin/\`
 
-          Choose macOS 15 or later on Apple Silicon, or Ubuntu 24.04 on x86-64. Both packages include the CNDB reader. VMD is optional. These community builds are unsigned.
+          Choose Windows x86-64, macOS 15 or later on Apple Silicon, or Ubuntu 24.04 x86-64. Both packages include the CNDB reader. VMD is optional. These community builds are unsigned.
           EOF
           gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
              --title "CNDB Trajectory $GITHUB_REF_NAME" --notes-file notes.txt release/*

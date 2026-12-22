@@ -10,7 +10,7 @@ import threading
 
 import numpy as np
 
-_WORKER = Path(__file__).resolve().parent / "bin" / "cndb-worker"
+_WORKER = Path(__file__).resolve().parent / "bin" / ("cndb-worker.exe" if os.name == "nt" else "cndb-worker")
 
 
 def _launch():
@@ -24,9 +24,10 @@ def _launch():
     env["HDF5_PLUGIN_PRELOAD"] = "::"
 
     def run(path):
-        return subprocess.Popen([str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
+        return subprocess.Popen([str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
+                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
 
-    if os.access(_WORKER, os.X_OK):
+    if os.name == "nt" or os.access(_WORKER, os.X_OK):
         return run(_WORKER), None
     # PyMOL's ZIP installer drops executable bits. The OS may still be
     # validating the executable after Popen returns, especially on macOS.

@@ -13,7 +13,8 @@ unrecognized CNDB file, you may also see **Install the CNDB bundle** in the Log.
 
 To install from a local file, download one **.whl** from the
 `latest release <https://github.com/contessoto/cndb-viewers/releases/latest>`_.
-Choose ``macosx_15_0_arm64`` for macOS 15+ on Apple Silicon or
+Choose ``win_amd64`` for Windows on Intel or AMD 64-bit processors,
+``macosx_15_0_arm64`` for macOS 15+ on Apple Silicon, or
 ``linux_x86_64`` for Ubuntu 24.04 on Intel or AMD.
 Keep the original filename. In the ChimeraX command line, enter
 ``toolshed install browse`` and choose the file, or replace the example path below

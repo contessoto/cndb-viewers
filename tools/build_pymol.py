@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 import runpy
 import shutil
+import sys
 import tempfile
 import zipfile
 
@@ -13,16 +14,17 @@ PLUGIN = 'cndb_viewer'
 
 def package(destination):
     package_root = ROOT / 'cndb_viewers'
-    for expected in ('bin/cndb-worker', 'data/encode-tracks.tsv', 'reader.py'):
+    worker = 'bin/cndb-worker.exe' if sys.platform == 'win32' else 'bin/cndb-worker'
+    for expected in (worker, 'data/encode-tracks.tsv', 'reader.py'):
         if not (package_root / expected).is_file():
             raise SystemExit(f'Missing {expected}. Build the reader and catalogs before packaging.')
     destination.mkdir(parents=True)
     version = runpy.run_path(str(package_root / '__init__.py'))['__version__']
     plugin = (ROOT / 'pymol_plugin' / '__init__.py').read_text(encoding='utf-8')
     plugin = '# Version: ' + version + '\n' + plugin.partition('\n')[2]
-    (destination / '__init__.py').write_text(plugin, encoding='utf-8')
+    (destination / '__init__.py').write_bytes(plugin.encode('utf-8'))
     shutil.copy2(ROOT / 'LICENSE', destination)
-    for pattern in ('*.py', 'data/*', 'licenses/*.txt', 'bin/*'):
+    for pattern in ('*.py', 'data/*', 'licenses/*.txt', worker):
         for file in package_root.glob(pattern):
             if file.is_file() and not file.name.startswith('.') and file.name != 'chimera.py':
                 target = destination / file.relative_to(ROOT)

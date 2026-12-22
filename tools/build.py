@@ -33,7 +33,7 @@ def build(upstream):
         files.append(Path(path.rstrip("\r\n")))
         print(path, end="")
     (ROOT / "dist" / "SHA256SUMS").write_text("".join(
-        f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files))
+        f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in files), newline="\n")
 
 
 def main():
@@ -48,7 +48,7 @@ def main():
         run("git", "init", "-q", cwd=tmp)
         source = args.checkout.resolve() if args.checkout else REMOTE
         run("git", "fetch", "-q", "--depth=1", source, sha, cwd=tmp)
-        run("git", "checkout", "-q", "--detach", sha, cwd=tmp)
+        run("git", "-c", "core.autocrlf=false", "checkout", "-q", "--detach", sha, cwd=tmp)
         build(upstream)
 
 

@@ -18,12 +18,13 @@ ChimeraX
 PyMOL
 -----
 
-1. Download the plugin ZIP for `macOS <https://github.com/contessoto/cndb-viewers/releases/latest/download/cndb_viewer-macos-arm64.zip>`_
+1. Download the plugin ZIP for `Windows <https://github.com/contessoto/cndb-viewers/releases/latest/download/cndb_viewer-windows-x86_64.zip>`_,
+   `macOS <https://github.com/contessoto/cndb-viewers/releases/latest/download/cndb_viewer-macos-arm64.zip>`_,
    or `Linux <https://github.com/contessoto/cndb-viewers/releases/latest/download/cndb_viewer-linux-x86_64.zip>`_. Leave it zipped.
 2. In **Plugin → Plugin Manager → Install New Plugin**, select **Install from local file** and choose the ZIP.
 3. Restart PyMOL and choose **Plugin → CNDB Trajectory**.
 
-Both viewers support **macOS 15+ on Apple Silicon** and **Ubuntu 24.04 on x86-64**.
+Both viewers support **Windows x86-64**, **macOS 15+ on Apple Silicon** and **Ubuntu 24.04 x86-64**.
 
 Try it
 ------

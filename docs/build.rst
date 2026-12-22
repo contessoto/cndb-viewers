@@ -21,7 +21,17 @@ Build the pinned libcurl to avoid requiring a separate libcurl runtime::
 Ubuntu release binaries link HDF5, Tcl, libaec and libcurl statically and
 use the system C runtime, OpenSSL, CA certificates and zlib. For local
 development with shared libraries, install libcurl4-openssl-dev and omit
-CURL_PREFIX. On either system use an isolated Python environment::
+CURL_PREFIX.
+
+On Windows x86-64, use MSYS2 UCRT64 with make and the UCRT64 packages
+for GCC, CMake, Ninja, HDF5, libaec and zlib. Run ``tools/build_windows.sh``
+in the UCRT64 shell. This builds static Tcl and libcurl with Windows
+Schannel for HTTPS. Use 64-bit Windows Python with the UCRT64 bin directory
+on PATH and ``CC=gcc`` for the build. Remove the UCRT64 directory from PATH
+before testing. See ``.github/workflows/build.yml`` for the exact commands.
+
+On all three platforms use an isolated Python environment (use ``python``
+on Windows)::
 
     python3 -m pip install numpy h5py pytest
     python3 tools/build.py
@@ -44,16 +54,18 @@ without changing the stable pin. A manual preview is also available.
 Review the linked diff and update reader.lock to promote a tested revision.
 The shared C reader, alignment, track mapping and catalogs follow that
 revision. New VMD Tcl controls and host rendering changes require a port
-in the shared Qt panel or individual adapters. Increment the plugin version
-in both the package and PyMOL metadata before tagging a new distribution.
-On main and pull requests, CI builds both platforms, runs the PyMOL and Qt
-tests and checks the four installers together. Checks include platform,
+in the shared Qt panel or individual adapters. The source version applies
+to untagged builds.
+On main and pull requests, CI builds all three platforms, runs the PyMOL and Qt
+tests and checks the six installers together. Checks include platform,
 version, reader revision, shared files, checksums and the PyMOL repository
 index. Run the native ChimeraX tests locally before publishing.
 
-Push a matching ``vX.Y.Z`` tag on the tested commit. The workflow creates
-the GitHub release with both wheels, both ZIPs and SHA256SUMS. Creating the
-release by hand first would block that step. The PyMOL repository index
+Push a new stable ``vX.Y.Z`` tag on the tested commit. GitHub Actions sets
+both plugin versions from the tag in each temporary checkout. It verifies
+the six installer versions against that tag and publishes three wheels,
+three ZIPs and SHA256SUMS. Creating the release by hand first would
+block that step. The PyMOL repository index
 points to the latest published release. Existing installations update on
 request. Changes to the community installer itself require a separate review.
 
