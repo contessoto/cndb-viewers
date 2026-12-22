@@ -66,7 +66,9 @@ Using the viewer
 2. Positions start at zero. ID shows the original frame key. The Once setting
    plays the complete range with center-of-mass alignment for multi-frame
    data. Select Original and zero smoothing for raw measurements.
-   Equal-weight RMSD fits observed sites before temporal averaging. Use
+   When two frames share no observed sites, Center of mass aligns the
+   two observed centroids. Equal-weight RMSD requires common sites. Both fits
+   precede temporal averaging and leave the source file unchanged. Use
    smoothing only for time-ordered data. A frame with no visible sites
    is empty. Missing loci never form bonds. The scale is the input scale,
    even when the host labels its axes in angstroms.

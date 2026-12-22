@@ -107,6 +107,22 @@ class ReaderTests(unittest.TestCase):
         self.assertEqual(self.reader.stats(), {"requests": 0, "bytes": 0, "size": 0})
 
     @unittest.skipIf(h5py is None, "h5py is needed only for creating CNDB fixtures")
+    def test_center_frames_without_common_sites(self):
+        path = self.folder / "disjoint.cndb"
+        missing = [np.nan] * 3
+        with h5py.File(path, "w") as hdf:
+            hdf["1"] = np.array([[2, 1, 2], [4, 3, 4], missing, missing], np.float32)
+            hdf["2"] = np.array([missing, missing, [7, 10, 8], [9, 14, 8]], np.float32)
+        self.reader.open(path)
+        frame = self.reader.frame(1, 0, "Center of mass")
+        np.testing.assert_array_equal(frame["observed"], [False, False, True, True])
+        np.testing.assert_array_equal(frame["links"], [False, False, True])
+        np.testing.assert_array_equal(frame["xyz"][2:], [[2, 0, 3], [4, 4, 3]])
+        with self.assertRaisesRegex(ValueError, "No sites shared"):
+            self.reader.frame(1, 0, "RMSD")
+        np.testing.assert_array_equal(self.reader.frame(1)["xyz"][2:], [[7, 10, 8], [9, 14, 8]])
+
+    @unittest.skipIf(h5py is None, "h5py is needed only for creating CNDB fixtures")
     def test_cndb_groups_key_order_and_missing_observations(self):
         path = self.folder / "model.cndb"
         xyz = np.arange(12, dtype=np.float32).reshape(4, 3)
