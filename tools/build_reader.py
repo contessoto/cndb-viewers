@@ -29,6 +29,15 @@ def flags():
             # Debian's versioned development package and source builds differ.
             probe = subprocess.run([os.getenv("PKG_CONFIG", "pkg-config"), "--exists", "tcl8.6"])
             tcl = "tcl8.6" if probe.returncode == 0 else "tcl"
+        if sys.platform.startswith("linux") and os.getenv("CURL_PREFIX"):
+            # Ubuntu release builds should work on a machine with ChimeraX
+            # alone. Keep the system TLS, compression and C runtime libraries.
+            curl = Path(os.environ["CURL_PREFIX"])
+            return [f"-I{curl / 'include'}",
+                    *shlex.split(pkg("--cflags", "--libs-only-L", "hdf5", "zlib", tcl)),
+                    "-Wl,-Bstatic", "-lhdf5", "-lsz", "-laec", "-ltcl8.6",
+                    curl / "lib/libcurl.a", "-Wl,-Bdynamic", "-lssl", "-lcrypto",
+                    "-lz", "-ldl", "-lpthread", "-lm", "-s"]
         return shlex.split(pkg("--cflags", "--libs", "hdf5", "libcurl", "zlib", tcl)) + ["-lm"]
     if not os.getenv("TCL_PREFIX"):
         raise SystemExit("Set TCL_PREFIX to the static Tcl 8.6 installation")

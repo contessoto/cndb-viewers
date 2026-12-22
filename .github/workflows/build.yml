@@ -62,7 +62,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libhdf5-dev libcurl4-openssl-dev tcl8.6-dev zlib1g-dev pkg-config libglu1-mesa libegl1
+          sudo apt-get install -y libhdf5-dev libaec-dev libssl-dev tcl8.6-dev zlib1g-dev pkg-config libglu1-mesa libegl1
+          export CURL_PREFIX="$RUNNER_TEMP/linux-curl"
+          echo "CURL_PREFIX=$CURL_PREFIX" >> "$GITHUB_ENV"
+          tools/build_linux_curl.sh
       - if: runner.os == 'macOS'
         run: |
           brew install hdf5 libaec pkgconf
@@ -81,6 +84,14 @@ jobs:
           # The native PyMOL and panel tests otherwise skip when Qt is absent.
           python -c 'from pymol import cmd; from pymol.Qt import QtWidgets; print(cmd.get_version())'
           python tools/build.py
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Check the actual binary, including any libraries auto-detected on the runner.
+            readelf -d cndb_viewers/bin/cndb-worker | grep NEEDED | tee /tmp/worker-libs
+            if grep -Ev '\[lib(c|m|z|ssl|crypto|pthread|dl)\.so\.[0-9.]+\]' /tmp/worker-libs; then
+              echo "Worker has a nonstandard dependency" >&2
+              exit 1
+            fi
+          fi
           python -m pytest -q
           cp reader.lock dist/
       - uses: actions/upload-artifact@v4
@@ -158,7 +169,7 @@ jobs:
 
           \`https://raw.githubusercontent.com/contessoto/cndb-viewers/main/pymol_plugin/\`
 
-          macOS 15 or later requires Apple Silicon for this build. Linux targets Ubuntu 24.04 x86-64 with the distribution's HDF5, Tcl 8.6, curl and zlib libraries. These community builds are unsigned.
+          Choose macOS 15 or later on Apple Silicon, or Ubuntu 24.04 on x86-64. Both packages include the CNDB reader. VMD is optional. These community builds are unsigned.
           EOF
           gh release create "$GITHUB_REF_NAME" --verify-tag --repo "$GITHUB_REPOSITORY" \
              --title "CNDB Trajectory $GITHUB_REF_NAME" --notes-file notes.txt release/*

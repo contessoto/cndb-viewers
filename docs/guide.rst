@@ -1,0 +1,102 @@
+CNDB Trajectory user guide
+==========================
+
+`Quick installation <../README.rst>`_ · `Example trajectory <https://ndb.rice.edu/d/Mello_etal_2026_GM12878_500-frames/GM12878-chr21-500-frames.cndb>`_
+
+Install from a file
+-------------------
+
+For ChimeraX, download one **.whl** from the
+`latest release <https://github.com/contessoto/cndb-viewers/releases/latest>`_.
+Choose ``macosx_15_0_arm64`` for macOS 15+ on Apple Silicon or
+``linux_x86_64`` for Ubuntu 24.04 on Intel or AMD.
+Keep the original filename. In the ChimeraX command line, enter
+``toolshed install browse`` and choose the file, or replace the example path below
+with the path to your download::
+
+    toolshed install "/path/to/downloaded_file.whl"
+
+Restart ChimeraX, then use **File → Open** or **Tools → Visualization → CNDB Trajectory**.
+If you installed 0.1.1, you can install the newer wheel the same way.
+For later updates, check **Tools → Utilities → Updates**. Older ChimeraX catalogs
+may omit platform-specific packages. The GitHub wheel also works with ChimeraX Daily 1.11
+on Apple Silicon.
+
+For PyMOL use the platform ZIP from the release. The source archives are for developers.
+These community builds are unsigned. For either host, verify the download
+against the release's SHA256SUMS if needed.
+
+PyMOL repository and updates
+----------------------------
+
+In **Plugin → Plugin Manager → Install New Plugin → Install from Repository → Add**
+paste the following URL, including the final slash::
+
+    https://raw.githubusercontent.com/contessoto/cndb-viewers/main/pymol_plugin/
+
+Select the new repository, select only the ZIP matching your platform and
+click Install. If the manager forgets this custom URL, add it again.
+For local installation choose Install from local file and select the plugin ZIP.
+Enable loading at startup. Restart, then choose Plugin → CNDB Trajectory.
+Users with the optional ``cndb_install.py`` installer can choose Plugin →
+CNDB Trajectory - Install or Update to check GitHub and confirm an update.
+The viewer ZIP alone does not install the separate update command.
+
+Commands
+--------
+
+In ChimeraX, run ``cndb /data/ENCFF161DID.cndb trajectory replica1_chr21``.
+In PyMOL, run ``cndb /data/ENCFF161DID.cndb, replica1_chr21``.
+In either GUI, ``cndb`` alone opens the panel. In headless mode, specify
+a group for multi-trajectory files. The viewer loads one snapshot.
+Initialize the installed PyMOL plugin before calling its command in headless mode.
+
+PyMOL's ``cmd.load("sample.ndb", object="chr9", zoom=0)`` keeps the camera
+in place and names the atoms ``chr9`` and the graphics ``chr9_view``.
+PyMOL adjusts invalid or occupied names. Omit ``zoom`` to follow ``auto_zoom``.
+
+Using the viewer
+----------------
+
+1. Browse for a file, paste a direct CNDB URL, or search the bundled NDB
+   and ENCODE catalogs. Fetch inspects the selected file. Multiple groups
+   require a replica and group choice followed by Open. HTTP streaming
+   requires byte ranges. If a remote file fails a certificate or range check,
+   open a trusted local copy. Text NDB is local only.
+2. Positions start at zero. ID shows the original frame key. The Once setting
+   plays the complete range with center-of-mass alignment for multi-frame
+   data. Select Original and zero smoothing for raw measurements.
+   Equal-weight RMSD fits observed sites before temporal averaging. Use
+   smoothing only for time-ordered data. A frame with no visible sites
+   is empty. Missing loci never form bonds. The scale is the input scale,
+   even when the host labels its axes in angstroms.
+3. Smooth shows a sampled B-spline. Tube and Beads show site positions.
+   Choose Edit atoms for native representations. Source site numbers start
+   at one. Topology changes can rebuild atoms and reset native edits.
+   Keep frame leaves a static copy in the scene when opening another model.
+4. Tracks map maximum overlapping signals to actual genomic intervals.
+   Local BED uses score, peaks use signalValue and bedGraph uses column 4.
+   Check assembly and chromosome. Related ENCODE assays can differ in donor
+   or treatment. RNA bigWig reports maximum absolute coverage, not gene
+   expression. Rank is relative to positive sites of this track and chromosome.
+5. Export uses native PNG by default and starts with the graphics window
+   aspect ratio. Click View ratio after resizing to match it again. A
+   different ratio may crop the scene. ChimeraX uses supersampling and PyMOL
+   offers ray tracing. CXS and PSE sessions hold the displayed scene.
+   Reopen the source to resume streaming. MP4 needs FFmpeg with H.264.
+   Optional Tachyon DAT export writes only the active CNDB geometry with
+   an orthographic camera, white background and independent lighting.
+   The DAT files exclude native edits and other host objects. They do not
+   require Tachyon until rendering. Each contains a suggested command.
+
+Example
+-------
+
+.. image:: beads.png
+   :alt: Beads colored by the subtype annotation in the chromosome 21 model
+   :width: 520px
+
+The icon and screenshots show the GM12878 chromosome 21 model from the
+`Nucleome Data Bank <https://ndb.rice.edu/>`_, frame 208 (ID 20801).
+The smooth tube uses the site index gradient. The beads show the subtype
+labels from the same file. The model contains 964 sites.
