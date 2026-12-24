@@ -25,8 +25,15 @@ proc ::viewer::start {path trajectory} {
             dict set ids [list $chain $segid] 1
         }
         set intervals [dict get $info genomic]
+        # The release-pinned reader predates format reporting. Distinguish
+        # unavailable metadata from both a legacy file and a missing index.
+        set version ""
+        set indexed ""
+        if {[dict exists $info format_version]} {set version [dict get $info format_version]}
+        if {[dict exists $info indexed]} {set indexed [dict get $info indexed]}
         set out [list [dict get $info frames] [utf8 [join $types \x00]] \
-                     [utf8 [join $chains \x00]] [binary format w* [concat {*}$intervals]]]
+                     [utf8 [join $chains \x00]] [binary format w* [concat {*}$intervals]] \
+                     [utf8 $version] $indexed]
     } on error {message options} {
         $handle close
         return -options $options $message

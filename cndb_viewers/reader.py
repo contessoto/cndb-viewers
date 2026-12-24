@@ -87,9 +87,16 @@ class Reader:
         return [name.decode() for name in self._call("inspect", path)]
 
     def open(self, path, trajectory=""):
-        frames, types, chains, genomic = self._call("open", path, trajectory)
+        """Open a trajectory and return its structure and native format metadata.
+
+        Older reader builds report None for the version and index status.
+        Frame positions are zero-based; frame() returns the original ID.
+        """
+        frames, types, chains, genomic, version, indexed = self._call("open", path, trajectory)
         return {
             "frames": int(frames),
+            "format_version": version.decode() or None,
+            "indexed": bool(int(indexed)) if indexed else None,
             "types": tuple(types.decode().split("\0")),
             "chains": tuple(chains.decode().split("\0")),
             "genomic": np.frombuffer(genomic, "<i8").reshape(-1, 2) if genomic else None,

@@ -217,7 +217,7 @@ class Panel(W.QWidget):
 
     def _source_tab(self):
         b = self._tab("Source")
-        self.source = line("Local CNDB / NDB or a direct CNDB URL")
+        self.source = line("Local CNDB / NDB or a public CNDB link")
         self.source.returnPressed.connect(self._inspect)
         row(b, (self.source, 1), button("Browse…", self.browse), button("Inspect", self._inspect))
         self.library = combo(["ENCODE", "NDB"])
@@ -479,7 +479,7 @@ class Panel(W.QWidget):
         self.debounce.stop()
         self.seek_pending = False
         self.source.setText(str(path))
-        self.source.setToolTip(str(path))
+        self.source.setToolTip(catalog.source_name(path))
         self.tabs.setCurrentIndex(0)
         if self.pending:
             self.pending.close()
@@ -502,7 +502,7 @@ class Panel(W.QWidget):
                 self.groups.setdefault(replica, {})[group] = name
             select(self.replica, self.groups)
             self._groups()
-            self.description.setText(f"{len(names)} trajectories  ·  {Path(str(path)).name}")
+            self.description.setText(f"{len(names)} trajectories  ·  {catalog.source_name(path)}")
             if trajectory:
                 for replica, values in self.groups.items():
                     for group, name in values.items():
@@ -552,7 +552,7 @@ class Panel(W.QWidget):
             self.object_name, self.fit_on_open = self.candidate_options
             self.path, self.group, self.info, self.frame = path, group, info, frame
             self.scale = geo.spacing(frame)
-            self.name = Path(path).stem + (" · " + group if group != "/" else "")
+            self.name = Path(catalog.source_name(path)).stem + (" · " + group if group != "/" else "")
             self.heading.setText(self.name)
             self.heading.setToolTip(self.name)
             self.pos = 0
@@ -591,6 +591,12 @@ class Panel(W.QWidget):
 
     def _stats(self, stats):
         msg = f"{self.info['frames']:,} frames  ·  {len(self.info['types']):,} sites"
+        version = self.info["format_version"]
+        if version == "ndb":
+            msg = "NDB  ·  " + msg
+        elif version:
+            index = {True: "indexed", False: "no index", None: "index unknown"}[self.info["indexed"]]
+            msg = f"CNDB {version} ({index})  ·  {msg}"
         if stats.get("bytes"):
             msg += f"  ·  {stats['bytes']/2**20:.1f} MiB read"
         self.message(msg)

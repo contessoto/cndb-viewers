@@ -1,5 +1,6 @@
 from base64 import urlsafe_b64encode
 from hashlib import sha256
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -49,6 +50,12 @@ def test_catalog():
     assert chrom == "chr22" and "K562" in context
     assert set(t.assay for t in tracks) == set(catalog.ASSAYS.values())
     assert not c.metadata("https://example.invalid/ENCFF026DPP.cndb", "replica1_chr22")[2]
+    signed = "https://cdn.example.org/ENCFF026DPP.cndb?download=1&auth=" + "x" * 1000
+    assert catalog.source_name(signed) == "ENCFF026DPP.cndb"
+    assert not c.metadata(signed, "replica1_chr22")[2]
+    assert catalog.source_name("https://drive.google.com/file/d/id/view?usp=sharing") == "Remote.cndb"
+    assert catalog.source_name("https://1drv.ms/u/s!opaque") == "Remote.cndb"
+    assert catalog.source_name("local/My trajectory.cndb") == "My trajectory.cndb"
     with pytest.raises(ValueError):
         catalog.ndb_files(["../model.cndb", "https://other.org/study/file.cndb"])
 
@@ -85,8 +92,8 @@ def test_paired_packages():
     plugin = dist / "cndb_viewer.zip"
     expected = [f"{sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in (wheel, plugin)]
     assert sorted(manifest) == sorted(expected)
-    release.verify_pair(wheel, plugin, __version__,
-                        (root / "reader.lock").read_text().strip(), platform)
+    expected_reader = os.environ.get("CNDB_PREVIEW_SHA", (root / "reader.lock").read_text().strip())
+    release.verify_pair(wheel, plugin, __version__, expected_reader, platform)
 
 
 @pytest.mark.parametrize("viewer", ["chimerax", "pymol"])
@@ -108,6 +115,21 @@ def test_packaged_reader(tmp_path, viewer):
         for i in range(1, 6):
             h.create_dataset(str(i), data=np.arange(3000, dtype="f").reshape(-1, 3) + i,
                              compression="gzip")
+    compact = work / "compact.cndb"
+    ids = [1, 10, 100, 5023, 9999]
+    xyz = np.arange(45, dtype=np.float32).reshape(5, 3, 3)
+    with h5py.File(compact, "w") as h:
+        h.attrs.update(format="cndb", format_version="2.1")
+        entries = []
+        for key, frame in zip(ids, xyz):
+            ds = h.create_dataset(str(key), data=frame)
+            entries.append((key, h5py.h5o.get_info(ds.id).addr))
+        h.create_dataset("_cndb_offsets", data=entries, dtype="<u8")
+    packed = work / "packed.cndb"
+    with h5py.File(packed, "w") as h:
+        h.attrs.update(format="cndb", format_version="3.0")
+        h.create_dataset("frame_ids", data=ids, dtype="<i8")
+        h.create_dataset("coordinates", data=xyz, compression="gzip", shuffle=True)
     subprocess.run([sys.executable, "-I", "-c", """
 import sys
 sys.path.insert(0, sys.argv[1])
@@ -120,7 +142,16 @@ with Reader() as reader:
     for i in (4, 0, 3, 1, 2):
         np.testing.assert_array_equal(reader.frame(i)["xyz"],
                                       np.arange(3000).reshape(-1, 3) + i + 1)
-""", str(root), str(data), __version__], check=True, cwd=work, timeout=45)
+    info = reader.open(sys.argv[4])
+    assert reader.frame(3)["id"] == "5023"
+    np.testing.assert_array_equal(reader.frame(3)["xyz"], np.arange(27, 36).reshape(3, 3))
+    if info["format_version"] is not None:
+        assert info["format_version"] == "2.1" and info["indexed"]
+        info = reader.open(sys.argv[5])
+        assert info["format_version"] == "3.0" and not info["indexed"]
+        assert reader.frame(3)["id"] == "5023"
+        np.testing.assert_array_equal(reader.frame(3)["xyz"], np.arange(27, 36).reshape(3, 3))
+""", str(root), str(data), __version__, str(compact), str(packed)], check=True, cwd=work, timeout=45)
 
 
 @pytest.mark.parametrize("fault,reason", [

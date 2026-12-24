@@ -39,7 +39,23 @@ on Windows)::
 
 For an existing reader clone, pass ``--checkout ../vmd-cndb-reader`` to
 tools/build.py. The build fetches the exact locked commit even if the local
-clone has edits. Run tests/test_pymol.py with PyMOL's Python via
+clone has edits.
+
+To test the CNDB 2.1 and 3.0 reader before updating the release pin, use
+matching ``cndb-next`` checkouts of both repositories. In a separate shell
+with the build dependencies configured, run::
+
+    export CNDB_PREVIEW_SHA="$(git -C ../vmd-cndb-reader rev-parse HEAD)"
+    python3 tools/build.py --checkout ../vmd-cndb-reader
+    python3 -m pytest -q
+    unset CNDB_PREVIEW_SHA
+
+This local build includes the selected commit ID in both archives and does
+not change the repository's ``reader.lock``. Uncommitted native changes are
+not included. The preview replaces local files under ``dist/``; do not publish
+them. Rebuild without the variable to restore the pinned worker.
+
+Run tests/test_pymol.py with PyMOL's Python via
 ``python3 -m unittest discover -s tests -p test_pymol.py``. Use
 ``ChimeraX --nogui --script tests/chimerax_smoke.py --exit`` for the
 native ChimeraX model test. For full trajectories, use

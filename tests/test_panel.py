@@ -89,6 +89,17 @@ class TestPanel(unittest.TestCase):
         self.wait(lambda: not p.busy)
         self.assertEqual(p.identifier.text(), "ID  44")
 
+    def test_format_and_index_are_separate_from_frame_count(self):
+        p = self.open_trajectory()
+        for version, indexed, expected in (("2.1", True, "CNDB 2.1 (indexed)"),
+                                           ("3.0", False, "CNDB 3.0 (no index)"),
+                                           ("legacy", True, "CNDB legacy (indexed)"),
+                                           ("ndb", False, "NDB  ·  ")):
+            p.info.update(format_version=version, indexed=indexed)
+            p._stats({})
+            self.assertTrue(p.status.text().startswith(expected), p.status.text())
+            self.assertIn("3 frames", p.status.text())
+
     def test_queued_open_preserves_load_options_only_for_that_source(self):
         p = self.open_trajectory()
         with patch.object(p.adapter, "fit") as fit:

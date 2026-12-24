@@ -1,5 +1,7 @@
 """End-to-end protocol and VMD parity tests. No external network required."""
+from contextlib import contextmanager
 import gzip
+import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -172,6 +174,92 @@ class ReaderTests(unittest.TestCase):
             hdf["spacer"] = np.zeros(512 * 1024, np.uint8)
             hdf["2"] = coords + 10
         data = path.read_bytes()
+        with self.range_server(data) as (url, requests):
+            self.assertEqual(self.reader.inspect(url), ["/"])
+            self.reader.open(url)
+            np.testing.assert_array_equal(self.reader.frame(1)["xyz"], coords + 10)
+            stats = self.reader.stats()
+            self.assertEqual(stats["requests"], len(requests))
+            self.assertEqual(stats["size"], len(data))
+            self.assertEqual(stats["bytes"], sum(b + 1 - a for a, b in requests))
+            self.assertLess(stats["bytes"], len(data))
+            self.reader.frame(1)
+            self.assertEqual(self.reader.stats(), stats)
+
+    @unittest.skipIf(h5py is None, "h5py is needed only for creating CNDB fixtures")
+    def test_versioned_random_access(self):
+        # The stable VMD 0.10.0 pin predates the new on-disk layouts. Its
+        # worker must still handle numeric frames including those in 2.1.
+        text = self.folder / "probe.ndb"
+        text.write_text("CHROM 1 A1 chr4 1 1.5 2 3 1 10\n")
+        versioned = self.reader.open(text)["format_version"] == "ndb"
+        if not versioned:
+            lock = _WORKER.parent.parent / "data" / "reader.lock"
+            self.assertEqual(lock.read_text().strip(), "fe0a5d26958da05eb3f5d1979ea91fdd8edec069")
+        keys = [4, 18, 4294967297]
+        xyz = np.arange(36, dtype=np.float64).reshape(3, 4, 3)
+        xyz[1, 2, :] = np.nan
+        intervals = np.arange(8).reshape(-1, 2) + 200000001
+        path = self.folder / "test.cndb"
+        versions = ["legacy", "1.0.0", "2.0", "2.1"]
+        if versioned:
+            versions.append("3.0")
+        for version in versions:
+            for group in ("/", "replica1_chr22"):
+                with h5py.File(path, "w") as hdf:
+                    if version != "legacy":
+                        hdf.attrs.update(format="cndb", format_version=version)
+                    dest = hdf if group == "/" else hdf.create_group(group)
+                    dest["types"] = [0, 1, 4, 6]
+                    dest["genomic_position"] = intervals
+                    if version == "3.0":
+                        dest.create_dataset("frame_ids", data=keys, dtype="<i8").attrs["prefix"] = "t_"
+                        dest.create_dataset("coordinates", data=xyz, compression="gzip",
+                                            shuffle=True, chunks=(1, 2, 3))
+                    else:
+                        frames = dest if group == "/" else dest.create_group("spatial_position")
+                        entries = []
+                        for key, data in zip(keys, xyz):
+                            frame = frames.create_dataset(f"t_{key}", data=data)
+                            entries.append([key, h5py.h5o.get_info(frame.id).addr])
+                        if version == "2.1":
+                            table = dest.create_dataset("_cndb_offsets", data=entries, dtype="<u8",
+                                                        compression="gzip", shuffle=True)
+                            table.attrs["prefix"] = "t_"
+                    hdf["spacer"] = np.zeros(512 * 1024, np.uint8)
+                    if version == "2.0":
+                        index = {g.name: {k: h5py.h5o.get_info(v.id).addr for k, v in g.items()}
+                                 for g in (hdf, dest, frames)}
+                        hdf["_index"] = np.void(gzip.compress(json.dumps(index).encode()))
+                        hdf.attrs["_index_offset"] = h5py.h5o.get_info(hdf["_index"].id).addr
+                with self.range_server(path.read_bytes()) as (url, requests):
+                    for source in (path, url + "?download=1&key=abc"):
+                        with self.subTest(version=version, group=group, source=source):
+                            self.assertEqual(self.reader.inspect(source), [group])
+                            info = self.reader.open(source, group)
+                            self.assertEqual(info["format_version"], version if versioned else None)
+                            self.assertEqual(info["indexed"], version in {"2.0", "2.1"} if versioned else None)
+                            self.assertEqual(info["types"], ("A1", "A2", "B3", "NA"))
+                            np.testing.assert_array_equal(info["genomic"], intervals)
+                            for pos in (2, 0, 1):
+                                frame = self.reader.frame(pos)
+                                self.assertEqual(frame["id"], f"t_{keys[pos]}")
+                                mask = np.isfinite(xyz[pos]).all(axis=1)
+                                np.testing.assert_array_equal(frame["observed"], mask)
+                                np.testing.assert_array_equal(frame["xyz"][mask], xyz[pos, mask])
+                    self.assertTrue(requests)
+                    self.assertLess(self.reader.stats()["bytes"], path.stat().st_size)
+        if versioned:
+            with h5py.File(path, "w") as hdf:
+                hdf.attrs.update(format="cndb", format_version="4.0")
+                hdf["1"] = xyz[0]
+            with self.assertRaisesRegex(ValueError, "version"):
+                self.reader.open(path)
+            # A rejected file must not disturb playback of the last good source.
+            self.assertEqual(self.reader.frame(1)["id"], "t_18")
+
+    @contextmanager
+    def range_server(self, data):
         requests = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -197,16 +285,7 @@ class ReaderTests(unittest.TestCase):
             thread.start()
             try:
                 url = f"http://127.0.0.1:{server.server_port}/model.cndb"
-                self.assertEqual(self.reader.inspect(url), ["/"])
-                self.reader.open(url)
-                np.testing.assert_array_equal(self.reader.frame(1)["xyz"], coords + 10)
-                stats = self.reader.stats()
-                self.assertEqual(stats["requests"], len(requests))
-                self.assertEqual(stats["size"], len(data))
-                self.assertEqual(stats["bytes"], sum(b + 1 - a for a, b in requests))
-                self.assertLess(stats["bytes"], len(data))
-                self.reader.frame(1)
-                self.assertEqual(self.reader.stats(), stats)
+                yield url, requests
             finally:
                 server.shutdown()
                 thread.join()

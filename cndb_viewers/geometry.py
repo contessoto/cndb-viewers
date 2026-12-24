@@ -116,11 +116,12 @@ def segments(scene):
 
 
 def load_scene(path, trajectory=""):
+    from .catalog import source_name
     from .reader import Reader
     r = Reader()
     try:
         info = r.open(str(path), trajectory)
         frame = r.frame(0)
-        return make_scene(trajectory.strip("/") or Path(path).stem, info, frame, spacing(frame))
+        return make_scene(trajectory.strip("/") or Path(source_name(path)).stem, info, frame, spacing(frame))
     finally:
         r.close()

@@ -3,10 +3,22 @@ from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
 DATA = Path(__file__).with_name("data")
 ASSAYS = {"P": "ChIP-seq", "R": "RNA-seq", "A": "ATAC-seq"}
+
+
+def source_name(path):
+    """Keep query strings and opaque share IDs out of model and session names."""
+    if not re.match(r"^https?://", str(path), re.I):
+        return Path(path).name
+    try:
+        name = Path(urlsplit(str(path)).path).name
+    except ValueError:
+        return "Remote.cndb"  # Report malformed links in the reader, not a Qt slot.
+    return name if name.lower().endswith(".cndb") else "Remote.cndb"
 
 
 def ndb_files(ids):
@@ -73,7 +85,7 @@ class Catalog:
         return "bed"
 
     def metadata(self, path, group):
-        file = Path(path).name
+        file = source_name(path)
         match = re.search(r"(?:^|_)(chr[0-9XYM]+)$", group, re.I)
         if not match:
             match = re.search(r"(?:^|[_.-])(chr[0-9XYM]+)(?:[_.-]|$)", file, re.I)
@@ -86,6 +98,7 @@ class Catalog:
             chrom = re.sub("^chr0+", "chr", chrom)
         else:
             label, url = self.info.get(key, ("", ""))
-        if chrom and label and (path == url or Path(path).is_file()):
+        remote = re.match(r"^https?://", str(path), re.I)
+        if chrom and label and (path == url or (not remote and Path(path).is_file())):
             return chrom, label + "  ·  " + chrom, self.tracks[key]
         return chrom, "Local tracks  ·  Verify chromosome and assembly", []

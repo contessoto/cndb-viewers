@@ -61,11 +61,31 @@ PyMOL's ``cmd.load("sample.ndb", object="chr9", zoom=0)`` keeps the camera
 in place and names the atoms ``chr9`` and the graphics ``chr9_view``.
 PyMOL adjusts invalid or occupied names. Omit ``zoom`` to follow ``auto_zoom``.
 
+CNDB layouts and remote files
+-----------------------------
+
+The `development build <build.rst>`_ with the new native reader recognizes
+unversioned trajectories, classic and indexed CNDB, the compact index in
+CNDB 2.1 and the packed coordinates in CNDB 3.0. The two plugins share this
+reader. Look at the status line after opening a file: the format version
+and the presence of an auxiliary index are separate. A CNDB 3.0 trajectory
+can seek by frame ID without an auxiliary index. Older release builds do
+not read the packed layout.
+
+For a remote file, paste a public HTTPS link in the source field and
+choose **Inspect**. The development reader also tries to resolve standard
+public Dropbox, Google Drive and OneDrive file links. An S3 bucket is not
+required. The final server must return binary CNDB data in response to
+byte-range requests (HTTP 206). A link that opens a login page, requires
+download confirmation or returns the complete file is not a streaming
+endpoint. The plugins do not use browser cookies or sign in to cloud
+accounts. In that case, download the file yourself and open it locally.
+
 Using the viewer
 ----------------
 
 1. Browse for a file, paste a direct CNDB URL, or search the bundled NDB
-   and ENCODE catalogs. Fetch inspects the selected file. Multiple groups
+   and ENCODE catalogs. **Fetch** inspects a catalog entry. Multiple groups
    require a replica and group choice followed by Open. HTTP streaming
    requires byte ranges. If a remote file fails a certificate or range check,
    open a trusted local copy. Text NDB is local only.

@@ -42,6 +42,10 @@ class PyMolTest(unittest.TestCase):
             with ZipFile(archive) as plugin:
                 plugin.extractall(folder)
             import cndb_viewer
+            url = 'https://cdn.example.org/model.cndb?token=$HOME&dl=1'
+            with patch.object(cndb_viewer, '_open') as load:
+                cndb_viewer.cndb(url, 'replica1_chr1')
+                load.assert_called_once_with(url, 'replica1_chr1')
             self.assertIs(importing.loadfunctions['ndb'], cndb_viewer._load)
             self.assertIs(importing.loadfunctions['cndb'], cndb_viewer._load)
             path = Path(folder) / 'file.ndb'

@@ -49,7 +49,11 @@ EXAMPLES
     cndb chromosome.cndb
     cndb genome.cndb, replica1_chr21
     """
-    _open(cmd.exp_path(str(path)) if path else '', str(trajectory))
+    # Expanding shell variables inside signed links can change query parameters.
+    source = str(path) if path else ''
+    if source and not source.lower().startswith(('http://', 'https://')):
+        source = cmd.exp_path(source)
+    _open(source, str(trajectory))
 
 
 def _open(path, trajectory, object_name='', fit=True, _self=cmd):
