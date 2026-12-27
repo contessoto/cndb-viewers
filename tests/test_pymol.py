@@ -51,6 +51,17 @@ class PyMolTest(unittest.TestCase):
             path = Path(folder) / 'file.ndb'
             path.write_text('CHROM 1 A1 chr9 1 1.5 2 3 1 10\nCHROM 2 B2 chr9 2 4 5 6 11 20\n')
             view = cmd.get_view()
+            data = cndb_viewer.cndb_xyz(path, return_info=True)
+            np.testing.assert_array_equal(data["xyz"], [[1.5, 2, 3], [4, 5, 6]])
+            self.assertEqual(data["types"], ("A1", "B2"))
+            for invalid in (False, 0.5, "0"):
+                with self.assertRaises(TypeError):
+                    cndb_viewer.cndb_xyz(path, position=invalid)
+            for outside in (-1, 1):
+                with self.assertRaises(IndexError):
+                    cndb_viewer.cndb_xyz(path, position=outside)
+            self.assertEqual(cmd.get_names("objects"), [])
+            np.testing.assert_array_equal(cndb_viewer.cndb_xyz(path), data["xyz"])
             cmd.load(str(path), object='chr9', zoom=0)
             self.assertEqual(cmd.count_atoms('chr9'), 2)
             self.assertEqual(cmd.get_names('objects', enabled_only=1), ['chr9_view'])

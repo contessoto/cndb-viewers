@@ -54,6 +54,24 @@ def _number(pipe):
     return struct.unpack("<i", _read(pipe, 4))[0]
 
 
+def read_frame(path, trajectory="", *, position=0):
+    """Return a single unaligned viewer frame plus its original ID and bead metadata.
+
+    Position is a zero-based slider position, not the frame ID stored in the
+    file. Keep all sites in source order. The renderer uses a finite centroid
+    for hidden sites; analysis callers must see missing values instead.
+    """
+    if isinstance(position, (bool, np.bool_)) or not isinstance(position, (int, np.integer)):
+        raise TypeError("position must be a zero-based integer")
+    with Reader() as reader:
+        info = reader.open(str(path), trajectory)
+        if not 0 <= position < info["frames"]:
+            raise IndexError("CNDB frame position out of range")
+        frame = reader.frame(int(position))
+        frame["xyz"][~frame["observed"]] = np.nan
+        return {**info, **frame, "transfer": reader.stats()}
+
+
 class Reader:
     """Keeps the native byte-range and smoothing caches alive between seeks."""
 

@@ -96,6 +96,43 @@ def test_paired_packages():
     release.verify_pair(wheel, plugin, __version__, expected_reader, platform)
 
 
+def _native_fixture(path):
+    """Minimal independent CNDB 5: three unequal ID labels and one missing site."""
+    import json
+    import struct
+    import zlib
+    from base64 import b64encode
+
+    data = bytearray(32768)
+
+    def page(value):
+        content = value if isinstance(value, bytes) else json.dumps(value).encode()
+        payload = zlib.compress(content)
+        data.extend(payload)
+        return [len(data) - len(payload), len(payload)]
+
+    ids = [2, 11, 9007199254740993]
+    desc = dict(first=2, step=0, count=3, prefix="t_", beads=3, dtype="<f4",
+                ids=page(struct.pack("<qqq", *ids)), slots=[44], offset=len(data))
+    for row in range(3):
+        xyz = np.arange(9, dtype="<f4").reshape(-1, 3) + row
+        if row == 2:
+            xyz[1] = np.nan
+        frame = xyz.tobytes()
+        data.extend(struct.pack("<II", len(frame), zlib.crc32(struct.pack("<II", row, 0) + frame)))
+        data.extend(frame)
+    types = ["utf8", [3], ["A1", "B1", "NA"]]
+    intervals = b64encode(np.array([100000001+i for i in range(6)], dtype="<i8")).decode()
+    desc["metadata"] = page({"attrs": {}, "children": {
+        "types": {"attrs": {}, "data": types},
+        "genomic_position": {"attrs": {}, "data": ["<i8", [3, 2], intervals]}}})
+    doc = {"trajectories": {"/": desc}, "metadata": page({"attrs": {}, "children": {}})}
+    payload = zlib.compress(json.dumps(doc).encode())
+    struct.pack_into("<8sQII", data, 0, b"CNDB5\r\n\x1a", len(data), len(payload), zlib.crc32(payload))
+    data[24:24+len(payload)] = payload
+    path.write_bytes(data)
+
+
 @pytest.mark.parametrize("viewer", ["chimerax", "pymol"])
 def test_packaged_reader(tmp_path, viewer):
     """Exercise the installed reader independently of the checkout and its PATH."""
@@ -130,12 +167,15 @@ def test_packaged_reader(tmp_path, viewer):
         h.attrs.update(format="cndb", format_version="3.0")
         h.create_dataset("frame_ids", data=ids, dtype="<i8")
         h.create_dataset("coordinates", data=xyz, compression="gzip", shuffle=True)
+    native = work / "binary.cndb"
+    _native_fixture(native)
     subprocess.run([sys.executable, "-I", "-c", """
 import sys
+from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import numpy as np
 from cndb_viewers import __version__
-from cndb_viewers.reader import Reader
+from cndb_viewers.reader import Reader, read_frame
 assert __version__ == sys.argv[3]
 with Reader() as reader:
     assert reader.open(sys.argv[2])["frames"] == 5
@@ -145,13 +185,23 @@ with Reader() as reader:
     info = reader.open(sys.argv[4])
     assert reader.frame(3)["id"] == "5023"
     np.testing.assert_array_equal(reader.frame(3)["xyz"], np.arange(27, 36).reshape(3, 3))
-    if info["format_version"] is not None:
+    # Only the pre-versioned release worker can omit format detection.
+    pin = (Path(sys.argv[1]) / "cndb_viewers/data/reader.lock").read_text().strip()
+    if pin != "fe0a5d26958da05eb3f5d1979ea91fdd8edec069":
         assert info["format_version"] == "2.1" and info["indexed"]
         info = reader.open(sys.argv[5])
         assert info["format_version"] == "3.0" and not info["indexed"]
         assert reader.frame(3)["id"] == "5023"
         np.testing.assert_array_equal(reader.frame(3)["xyz"], np.arange(27, 36).reshape(3, 3))
-""", str(root), str(data), __version__, str(compact), str(packed)], check=True, cwd=work, timeout=45)
+        record = read_frame(sys.argv[6], position=2)
+        assert record["format_version"] == "5.0" and record["indexed"]
+        assert record["id"] == "t_9007199254740993"
+        assert record["types"] == ("A1", "B1", "NA")
+        assert record["genomic"][0, 0] == 100000001
+        np.testing.assert_equal(record["observed"], [True, False, True])
+        np.testing.assert_equal(record["xyz"], [[2, 3, 4], [np.nan]*3, [8, 9, 10]])
+""", str(root), str(data), __version__, str(compact), str(packed), str(native)],
+                   check=True, cwd=work, timeout=45)
 
 
 @pytest.mark.parametrize("fault,reason", [

@@ -203,7 +203,7 @@ class ReaderTests(unittest.TestCase):
         path = self.folder / "test.cndb"
         versions = ["legacy", "1.0.0", "2.0", "2.1"]
         if versioned:
-            versions.append("3.0")
+            versions.extend(("3.0", "4.0"))
         for version in versions:
             for group in ("/", "replica1_chr22"):
                 with h5py.File(path, "w") as hdf:
@@ -212,10 +212,11 @@ class ReaderTests(unittest.TestCase):
                     dest = hdf if group == "/" else hdf.create_group(group)
                     dest["types"] = [0, 1, 4, 6]
                     dest["genomic_position"] = intervals
-                    if version == "3.0":
+                    if version in {"3.0", "4.0"}:
                         dest.create_dataset("frame_ids", data=keys, dtype="<i8").attrs["prefix"] = "t_"
-                        dest.create_dataset("coordinates", data=xyz, compression="gzip",
-                                            shuffle=True, chunks=(1, 2, 3))
+                        options = (dict(compression="gzip", shuffle=True, chunks=(1, 2, 3))
+                                   if version == "3.0" else {})
+                        dest.create_dataset("coordinates", data=xyz, **options)
                     else:
                         frames = dest if group == "/" else dest.create_group("spatial_position")
                         entries = []
@@ -251,7 +252,7 @@ class ReaderTests(unittest.TestCase):
                     self.assertLess(self.reader.stats()["bytes"], path.stat().st_size)
         if versioned:
             with h5py.File(path, "w") as hdf:
-                hdf.attrs.update(format="cndb", format_version="4.0")
+                hdf.attrs.update(format="cndb", format_version="6.0")
                 hdf["1"] = xyz[0]
             with self.assertRaisesRegex(ValueError, "version"):
                 self.reader.open(path)

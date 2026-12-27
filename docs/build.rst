@@ -41,7 +41,7 @@ For an existing reader clone, pass ``--checkout ../vmd-cndb-reader`` to
 tools/build.py. The build fetches the exact locked commit even if the local
 clone has edits.
 
-To test the CNDB 2.1 and 3.0 reader before updating the release pin, use
+To test the CNDB 2.1 through 5.0 reader before updating the release pin, use
 matching ``cndb-next`` checkouts of both repositories. In a separate shell
 with the build dependencies configured, run::
 

@@ -66,11 +66,38 @@ CNDB layouts and remote files
 
 The `development build <build.rst>`_ with the new native reader recognizes
 unversioned trajectories, classic and indexed CNDB, the compact index in
-CNDB 2.1 and the packed coordinates in CNDB 3.0. The two plugins share this
+CNDB 2.1, packed CNDB 3.0, contiguous 4.0 (including Fast Start),
+hybrid 4.1 and native 5.0. The two plugins share this
 reader. Look at the status line after opening a file: the format version
 and the presence of an auxiliary index are separate. A CNDB 3.0 trajectory
 can seek by frame ID without an auxiliary index. Older release builds do
-not read the packed layout.
+not read the packed or native layouts. The development build is not the
+published 0.1.3 installer. Choose a local file or a URL as before; no
+version selector or separate index file is needed.
+
+Get XYZ in PyMOL
+----------------
+
+From PyMOL's Python console, read a snapshot without loading or changing
+any molecular objects::
+
+    from cndb_viewer import cndb_xyz
+    xyz = cndb_xyz("run_0.cndb")
+    frame = cndb_xyz("run_0.cndb", position=0, return_info=True)
+    print(frame["id"], frame["types"][:5], xyz.shape)
+    intervals = frame["genomic"]
+
+Use a direct URL in place of the path. For a collection, pass the name,
+for example ``cndb_xyz(url, "replica1_chr21", position=0)``.
+``position`` counts from zero in the viewer. The original frame ID can be
+different. The returned float32 array has one row per bead in source order.
+Absent beads are NaN triplets; no alignment, smoothing or scaling is
+applied. If the file has no exact genomic intervals, ``genomic`` is None.
+For full file precision and analysis by stored frame ID, use
+`OpenMiChroM CndbTools <https://github.com/junioreif/OpenMiChroM/blob/cndb-next/docs/source/Reference/cndb_stream.rst>`_.
+
+Stream a remote file
+--------------------
 
 For a remote file, paste a public HTTPS link in the source field and
 choose **Inspect**. The development reader also tries to resolve standard
@@ -128,3 +155,14 @@ The icon and screenshots show the GM12878 chromosome 21 model from the
 `Nucleome Data Bank <https://ndb.rice.edu/>`_, frame 208 (ID 20801).
 The smooth tube uses the site index gradient. The beads show the subtype
 labels from the same file. The model contains 964 sites.
+
+Reader credits
+--------------
+
+Both plugins use the
+`VMD CNDB reader <https://github.com/contessoto/vmd-cndb-reader>`_,
+based on work by Diego Barreto Gomes, Angel Mendieta and the
+vmd-michrom-cndb contributors. The reader uses Tcl, libcurl and zlib.
+For HDF5 files it supports Jim Robinson's index convention. The native
+`CNDB 5 layout <https://github.com/junioreif/OpenMiChroM/blob/cndb-next/docs/source/Reference/cndb_archive_layout.rst>`_
+uses its own directory and does not require HDF5 to decode coordinates.

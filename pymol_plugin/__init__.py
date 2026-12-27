@@ -32,6 +32,21 @@ def _show(path='', trajectory='', object_name='', fit=True):
         _panel.open_source(path, trajectory, object_name, fit)
 
 
+def _source(path):
+    # Expanding shell variables inside signed links can change query parameters.
+    source = str(path) if path else ''
+    if source and not source.lower().startswith(('http://', 'https://')):
+        source = cmd.exp_path(source)
+    return source
+
+
+def cndb_xyz(path, trajectory='', *, position=0, return_info=False):
+    """Read one frame without changing the PyMOL scene. Return float32 XYZ or a metadata dict."""
+    from .cndb_viewers.reader import read_frame
+    frame = read_frame(_source(path), trajectory, position=position)
+    return frame if return_info else frame['xyz']
+
+
 def cndb(path='', trajectory=''):
     """
 DESCRIPTION
@@ -49,11 +64,7 @@ EXAMPLES
     cndb chromosome.cndb
     cndb genome.cndb, replica1_chr21
     """
-    # Expanding shell variables inside signed links can change query parameters.
-    source = str(path) if path else ''
-    if source and not source.lower().startswith(('http://', 'https://')):
-        source = cmd.exp_path(source)
-    _open(source, str(trajectory))
+    _open(_source(path), str(trajectory))
 
 
 def _open(path, trajectory, object_name='', fit=True, _self=cmd):
