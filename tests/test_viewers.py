@@ -96,8 +96,8 @@ def test_paired_packages():
     release.verify_pair(wheel, plugin, __version__, expected_reader, platform)
 
 
-def _native_fixture(path):
-    """Minimal independent CNDB 5: three unequal ID labels and one missing site."""
+def _native_fixture(path, *, adaptive=False):
+    """Independent CNDB 5 fixture: unequal frame IDs and one missing site."""
     import json
     import struct
     import zlib
@@ -119,16 +119,29 @@ def _native_fixture(path):
         if row == 2:
             xyz[1] = np.nan
         frame = xyz.tobytes()
+        if adaptive and row == 1:
+            planes = xyz.view("u1").reshape(-1, 4).T
+            frame = b"\x02" + zlib.compress(planes.tobytes())
+        elif adaptive and row == 2:
+            # Tag 4, missing middle bead. The delta from (2,3,4) to (8,9,10)
+            # in float32 words is (1<<24,13<<20,5<<21). ZigZag fields
+            # (2,26,10) occupy 2,5,4 consecutive low bits, respectively.
+            frame = (b"\x04\x02" + xyz[0].tobytes() + bytes([24, 20, 21, 2, 5, 4])
+                     + struct.pack("<H", 2 | (26 << 2) | (10 << 7)))
         data.extend(struct.pack("<II", len(frame), zlib.crc32(struct.pack("<II", row, 0) + frame)))
-        data.extend(frame)
+        data.extend(frame.ljust(36, b"\0"))
     types = ["utf8", [3], ["A1", "B1", "NA"]]
     intervals = b64encode(np.array([100000001+i for i in range(6)], dtype="<i8")).decode()
     desc["metadata"] = page({"attrs": {}, "children": {
         "types": {"attrs": {}, "data": types},
         "genomic_position": {"attrs": {}, "data": ["<i8", [3, 2], intervals]}}})
     doc = {"trajectories": {"/": desc}, "metadata": page({"attrs": {}, "children": {}})}
+    if adaptive:
+        doc["version"] = "5.1"
+        desc["codec"] = "adaptive"
     payload = zlib.compress(json.dumps(doc).encode())
-    struct.pack_into("<8sQII", data, 0, b"CNDB5\r\n\x1a", len(data), len(payload), zlib.crc32(payload))
+    magic = b"CNDB51\r\n" if adaptive else b"CNDB5\r\n\x1a"
+    struct.pack_into("<8sQII", data, 0, magic, len(data), len(payload), zlib.crc32(payload))
     data[24:24+len(payload)] = payload
     path.write_bytes(data)
 
@@ -169,9 +182,10 @@ def test_packaged_reader(tmp_path, viewer):
         h.create_dataset("coordinates", data=xyz, compression="gzip", shuffle=True)
     native = work / "binary.cndb"
     _native_fixture(native)
+    adaptive = work / "adaptive.cndb"
+    _native_fixture(adaptive, adaptive=True)
     subprocess.run([sys.executable, "-I", "-c", """
 import sys
-from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import numpy as np
 from cndb_viewers import __version__
@@ -185,22 +199,23 @@ with Reader() as reader:
     info = reader.open(sys.argv[4])
     assert reader.frame(3)["id"] == "5023"
     np.testing.assert_array_equal(reader.frame(3)["xyz"], np.arange(27, 36).reshape(3, 3))
-    # Only the pre-versioned release worker can omit format detection.
-    pin = (Path(sys.argv[1]) / "cndb_viewers/data/reader.lock").read_text().strip()
-    if pin != "fe0a5d26958da05eb3f5d1979ea91fdd8edec069":
-        assert info["format_version"] == "2.1" and info["indexed"]
-        info = reader.open(sys.argv[5])
-        assert info["format_version"] == "3.0" and not info["indexed"]
-        assert reader.frame(3)["id"] == "5023"
-        np.testing.assert_array_equal(reader.frame(3)["xyz"], np.arange(27, 36).reshape(3, 3))
-        record = read_frame(sys.argv[6], position=2)
-        assert record["format_version"] == "5.0" and record["indexed"]
+    assert info["format_version"] == "2.1" and info["indexed"]
+    info = reader.open(sys.argv[5])
+    assert info["format_version"] == "3.0" and not info["indexed"]
+    assert reader.frame(3)["id"] == "5023"
+    np.testing.assert_array_equal(reader.frame(3)["xyz"], np.arange(27, 36).reshape(3, 3))
+    for source, version in ((sys.argv[6], "5.0"), (sys.argv[7], "5.1")):
+        record = read_frame(source, position=2)
+        assert record["format_version"] == version and record["indexed"]
         assert record["id"] == "t_9007199254740993"
         assert record["types"] == ("A1", "B1", "NA")
         assert record["genomic"][0, 0] == 100000001
         np.testing.assert_equal(record["observed"], [True, False, True])
         np.testing.assert_equal(record["xyz"], [[2, 3, 4], [np.nan]*3, [8, 9, 10]])
-""", str(root), str(data), __version__, str(compact), str(packed), str(native)],
+        assert reader.open(source)["format_version"] == version
+        for i in (1, 0):
+            np.testing.assert_equal(reader.frame(i)["xyz"], np.arange(9).reshape(3, 3) + i)
+""", str(root), str(data), __version__, str(compact), str(packed), str(native), str(adaptive)],
                    check=True, cwd=work, timeout=45)
 
 

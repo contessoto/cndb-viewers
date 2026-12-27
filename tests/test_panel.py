@@ -93,6 +93,7 @@ class TestPanel(unittest.TestCase):
         p = self.open_trajectory()
         for version, indexed, expected in (("2.1", True, "CNDB 2.1 (indexed)"),
                                            ("3.0", False, "CNDB 3.0 (no index)"),
+                                           ("5.1", True, "CNDB 5.1 (indexed)"),
                                            ("legacy", True, "CNDB legacy (indexed)"),
                                            ("ndb", False, "NDB  ·  ")):
             p.info.update(format_version=version, indexed=indexed)

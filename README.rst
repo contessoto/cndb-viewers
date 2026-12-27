@@ -5,8 +5,8 @@ Open **CNDB** trajectories and **NDB** structures in ChimeraX or PyMOL.
 Play frames, color chromatin by compartment and compare genomic tracks.
 Each plugin includes the reader. No VMD installation is needed.
 
-**CNDB 5:** On this branch, `build both plugins <docs/build.rst>`_ from
-source. The published 0.1.3 installers below predate native CNDB 5.
+**CNDB 5.0 and experimental 5.1:** `Build both plugins <docs/build.rst>`_
+from this branch. The published 0.1.3 installers below predate native CNDB 5.
 The `development reader <docs/guide.rst#cndb-layouts-and-remote-files>`_
 recognizes the file automatically, whether opened locally or by URL.
 In PyMOL, `cndb_xyz <docs/guide.rst#get-xyz-in-pymol>`_ returns the original

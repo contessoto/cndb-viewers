@@ -67,8 +67,10 @@ CNDB layouts and remote files
 The `development build <build.rst>`_ with the new native reader recognizes
 unversioned trajectories, classic and indexed CNDB, the compact index in
 CNDB 2.1, packed CNDB 3.0, contiguous 4.0 (including Fast Start),
-hybrid 4.1 and native 5.0. The two plugins share this
-reader. Look at the status line after opening a file: the format version
+hybrid 4.1, native 5.0 and experimental 5.1. The two plugins share this
+reader. For 5.1, the reader decodes only the requested frames, including
+trajectories stored with the 5.0 codec in a mixed archive.
+Look at the status line after opening a file: the format version
 and the presence of an auxiliary index are separate. A CNDB 3.0 trajectory
 can seek by frame ID without an auxiliary index. Older release builds do
 not read the packed or native layouts. The development build is not the
@@ -94,7 +96,7 @@ different. The returned float32 array has one row per bead in source order.
 Absent beads are NaN triplets; no alignment, smoothing or scaling is
 applied. If the file has no exact genomic intervals, ``genomic`` is None.
 For full file precision and analysis by stored frame ID, use
-`OpenMiChroM CndbTools <https://github.com/junioreif/OpenMiChroM/blob/cndb-next/docs/source/Reference/cndb_stream.rst>`_.
+`OpenMiChroM CndbTools <https://github.com/junioreif/OpenMiChroM/blob/cndb-5.1/docs/source/Reference/cndb_stream.rst>`_.
 
 Stream a remote file
 --------------------
