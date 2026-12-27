@@ -25,7 +25,7 @@ proc ::viewer::start {path trajectory} {
             dict set ids [list $chain $segid] 1
         }
         set intervals [dict get $info genomic]
-        # The release-pinned reader predates format reporting. Distinguish
+        # Older readers predate format reporting. Distinguish
         # unavailable metadata from both a legacy file and a missing index.
         set version ""
         set indexed ""

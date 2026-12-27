@@ -188,7 +188,7 @@ class ReaderTests(unittest.TestCase):
 
     @unittest.skipIf(h5py is None, "h5py is needed only for creating CNDB fixtures")
     def test_versioned_random_access(self):
-        # The stable VMD 0.10.0 pin predates the new on-disk layouts. Its
+        # The original fe0a5d2 pin predates the new on-disk layouts. Its
         # worker must still handle numeric frames including those in 2.1.
         text = self.folder / "probe.ndb"
         text.write_text("CHROM 1 A1 chr4 1 1.5 2 3 1 10\n")
