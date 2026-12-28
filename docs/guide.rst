@@ -96,7 +96,7 @@ different. The returned float32 array has one row per bead in source order.
 Absent beads are NaN triplets; no alignment, smoothing or scaling is
 applied. If the file has no exact genomic intervals, ``genomic`` is None.
 For full file precision and analysis by stored frame ID, use
-`OpenMiChroM CndbTools <https://github.com/junioreif/OpenMiChroM/blob/cndb-5.1/docs/source/Reference/cndb_stream.rst>`_.
+`OpenMiChroM CndbTools <https://github.com/junioreif/OpenMiChroM/blob/main/docs/source/Reference/cndb_stream.rst>`_.
 
 Stream a remote file
 --------------------
